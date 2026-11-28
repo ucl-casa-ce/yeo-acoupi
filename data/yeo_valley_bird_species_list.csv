@@ -281,12 +281,29 @@ species_id,class_name,common_name,species,exclude_vis,exclude_messages
 296,Uria aalge_Common Murre,Common Guillemot,Uria aalge,True,False
 297,Vanellus vanellus_Northern Lapwing,Lapwing,Vanellus vanellus,False,False
 298,Xema sabini_Sabine's Gull,Sabine's Gull,Xema sabini,False,False
-299,Acanthis cabaret_Lesser Redpoll,Lesser Redpoll,Acanthis flammea,False,False
-300,Accipiter gentilis_Northern Goshawk,Northern Goshawk,Astur gentilis,False,False
-301,Bubulcus ibis_Cattle Egret,Cattle Egret,Ardea ibis,False,False
-302,Charadrius alexandrinus_Kentish Plover,Kentish Plover,Anarhynchus alexandrinus,False,False
-303,Charadrius dubius_Little Ringed Plover,Little Ringed Plover,Thinornis dubius,False,False
-304,Corvus monedula_Eurasian Jackdaw,Eurasian Jackdaw,Coloeus monedula,False,False
-305,Emberiza schoeniclus_Reed Bunting,Reed Bunting,Schoeniclus schoeniclus,False,False
-306,Ixobrychus minutus_Little Bittern,Little Bittern,Botaurus minutus,False,False
-307,Troglodytes troglodytes_Eurasian Wren,Eurasian Wren,Nannus troglodytes,False,False
+299,Acanthis cabaret_Lesser Redpoll,Lesser Redpoll,Acanthis cabaret,False,False
+300,Accipiter gentilis_Northern Goshawk,Northern Goshawk,Accipiter gentilis,False,False
+301,Bubulcus ibis_Cattle Egret,Cattle Egret,Bubulcus ibis,False,False
+302,Charadrius alexandrinus_Kentish Plover,Kentish Plover,Charadrius alexandrinus,False,False
+303,Charadrius dubius_Little Ringed Plover,Little Ringed Plover,Charadrius dubius,False,False
+304,Corvus monedula_Eurasian Jackdaw,Eurasian Jackdaw,Corvus monedula,False,False
+306,Ixobrychus minutus_Little Bittern,Little Bittern,Ixobrychus minutus,False,False
+315,Acanthis flammea_Common Redpoll,Common Redpoll,Acanthis flammea,False,False
+317,Calcarius lapponicus_Lapland Longspur,Lapland Longspur,Calcarius lapponicus,False,False
+322,Charadrius morinellus_Eurasian Dotterel,Eurasian Dotterel,Charadrius morinellus,False,False
+308,Coracias garrulus_European Roller,European Roller,Coracias garrulus,False,False
+319,Curruca conspicillata_Spectacled Warbler,Spectacled Warbler,Curruca conspicillata,False,False
+314,Curruca melanocephala_Sardinian Warbler,Sardinian Warbler,Curruca melanocephala,False,False
+311,Curruca nisoria_Barred Warbler,Barred Warbler,Curruca nisoria,False,False
+324,Emberiza calandra_Corn Bunting,Corn Bunting,Emberiza calandra,False,False
+320,Emberiza hortulana_Ortolan Bunting,Ortolan Bunting,Emberiza hortulana,False,False
+316,Emberiza pusilla_Little Bunting,Little Bunting,Emberiza pusilla,False,False
+326,Ficedula parva_Red-breasted Flycatcher,Red-breasted Flycatcher,Ficedula parva,False,False
+309,Lanius excubitor_Great Gray Shrike,Great Gray Shrike,Lanius excubitor,False,False
+310,Lanius minor_Lesser Gray Shrike,Lesser Gray Shrike,Lanius minor,False,False
+325,Lanius senator_Woodchat Shrike,Woodchat Shrike,Lanius senator,False,False
+318,Merops apiaster_European Bee-eater,European Bee-eater,Merops apiaster,False,False
+323,Phylloscopus fuscatus_Dusky Warbler,Dusky Warbler,Phylloscopus fuscatus,False,False
+321,Phylloscopus proregulus_Pallas's Leaf Warbler,Pallas's Leaf Warbler,Phylloscopus proregulus,False,False
+312,Phylloscopus schwarzi_Radde's Warbler,Radde's Warbler,Phylloscopus schwarzi,False,False
+313,Tetrao urogallus_Western Capercaillie,Western Capercaillie,Tetrao urogallus,False,False
