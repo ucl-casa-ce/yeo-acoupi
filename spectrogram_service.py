@@ -486,6 +486,39 @@ def get_or_generate_spectrogram(
     return png_bytes
 
 
+def make_time_expanded_wav(wav_bytes: bytes, playback_rate: float = 0.1) -> bytes:
+    """
+    Creates an audible time-expanded PCM WAV by scaling only the WAV header sample rate
+    (e.g. 256 kHz @ 0.1x -> 25.6 kHz). Zero DSP/resampling, preserves all ultrasound
+    shifted cleanly into human hearing range, and plays natively in HTML5 <audio>.
+    """
+    with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+        n_channels = wf.getnchannels()
+        sampwidth = wf.getsampwidth()
+        orig_sr = wf.getframerate()
+        raw_frames = wf.readframes(wf.getnframes())
+
+    if orig_sr <= 0 or not raw_frames:
+        raise ValueError("Empty or invalid WAV recording")
+
+    target_sr = int(round(orig_sr * float(playback_rate)))
+    target_sr = max(8000, min(96000, target_sr))
+
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wf_out:
+        wf_out.setnchannels(n_channels)
+        wf_out.setsampwidth(sampwidth)
+        wf_out.setframerate(target_sr)
+        wf_out.writeframes(raw_frames)
+    return out.getvalue()
+
+
+def get_time_expanded_wav(wav_key: str, playback_rate: float = 0.1) -> bytes:
+    """Fetches a bat WAV from MinIO server-side and returns a time-expanded WAV."""
+    wav_bytes = s3_service.fetch_object_bytes(wav_key)
+    return make_time_expanded_wav(wav_bytes, playback_rate=playback_rate)
+
+
 def is_page_cached(
     page_items: List[Dict],
     taxa: str = "bat",

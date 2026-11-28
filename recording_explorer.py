@@ -4,6 +4,7 @@ Provides an interactive gallery to browse spectrograms, listen to corresponding 
 and view matched machine learning classification telemetry from InfluxDB.
 """
 
+import json
 import math
 import streamlit as st
 import streamlit.components.v1 as components
@@ -73,9 +74,12 @@ def get_species_group(common_name: str, scientific_name: str, taxa: str) -> str:
 
 def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
     """
-    Renders a Web Audio API player for ultrasonic bat audio.
-    Crucially drops pitch without preservation so ultrasound (>20kHz) becomes audible to humans.
+    Renders a Web Audio API player for ultrasonic bat audio (e.g. 192 kHz / 256 kHz).
+    Parses PCM WAV bytes directly into a 24 kHz virtual AudioBuffer rather than calling
+    AudioContext.decodeAudioData() — avoiding browser sample-rate limits (>96/192 kHz)
+    and preventing 48 kHz anti-aliasing resampling from destroying ultrasonic calls.
     """
+    audio_url_js = json.dumps(audio_url)
     html_code = f"""
     <!DOCTYPE html>
     <html>
@@ -119,6 +123,10 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
       .play-btn:hover {{
         background: #0369a1;
       }}
+      .play-btn:disabled {{
+        opacity: 0.65;
+        cursor: wait;
+      }}
       .time-text {{
         font-size: 0.72rem;
         color: #475569;
@@ -142,10 +150,12 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
         border-top: 1px dashed #cbd5e1;
         font-size: 0.72rem;
         color: #64748b;
+        gap: 6px;
       }}
       .speed-btn-group {{
         display: flex;
         gap: 4px;
+        flex-shrink: 0;
       }}
       .speed-btn {{
         background: #ffffff;
@@ -167,6 +177,12 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
         font-size: 0.7rem;
         color: #0369a1;
         font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }}
+      .status-badge.error {{
+        color: #dc2626;
       }}
     </style>
     </head>
@@ -193,6 +209,7 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
     <script>
       let audioCtx = null;
       let audioBuffer = null;
+      let virtualScale = 1.0;
       let currentSource = null;
       let isPlaying = false;
       let startCtxTime = 0;
@@ -200,7 +217,7 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
       let currentRate = {default_rate};
       let isSeeking = false;
       let animId = null;
-      const audioUrl = "{audio_url}";
+      const audioUrl = {audio_url_js};
 
       function getAudioContext() {{
         if (!audioCtx) {{
@@ -212,6 +229,113 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
         return audioCtx;
       }}
 
+      function getEffectiveRate(rate = currentRate) {{
+        return rate * virtualScale;
+      }}
+
+      function readAscii(view, offset, len) {{
+        let s = "";
+        for (let i = 0; i < len; i++) {{
+          s += String.fromCharCode(view.getUint8(offset + i));
+        }}
+        return s;
+      }}
+
+      function decodeUltrasonicWav(ctx, arrayBuf) {{
+        const view = new DataView(arrayBuf);
+        if (view.byteLength < 44) return null;
+        if (readAscii(view, 0, 4) !== "RIFF" || readAscii(view, 8, 4) !== "WAVE") {{
+          return null;
+        }}
+
+        let audioFormat = 0;
+        let numChannels = 0;
+        let sampleRate = 0;
+        let bitsPerSample = 0;
+        let dataOffset = -1;
+        let dataSize = 0;
+
+        let offset = 12;
+        while (offset + 8 <= view.byteLength) {{
+          const chunkId = readAscii(view, offset, 4);
+          const chunkSize = view.getUint32(offset + 4, true);
+          const bodyOffset = offset + 8;
+
+          if (chunkId === "fmt " && bodyOffset + 16 <= view.byteLength) {{
+            audioFormat = view.getUint16(bodyOffset, true);
+            numChannels = view.getUint16(bodyOffset + 2, true);
+            sampleRate = view.getUint32(bodyOffset + 4, true);
+            bitsPerSample = view.getUint16(bodyOffset + 14, true);
+            if (audioFormat === 0xFFFE && chunkSize >= 40 && bodyOffset + 26 <= view.byteLength) {{
+              audioFormat = view.getUint16(bodyOffset + 24, true);
+            }}
+          }} else if (chunkId === "data") {{
+            dataOffset = bodyOffset;
+            dataSize = Math.min(chunkSize, view.byteLength - bodyOffset);
+            break;
+          }}
+
+          offset = bodyOffset + chunkSize + (chunkSize & 1);
+        }}
+
+        if (dataOffset < 0 || !sampleRate || !numChannels || !bitsPerSample) {{
+          return null;
+        }}
+        if (audioFormat !== 1 && audioFormat !== 3) {{
+          return null;
+        }}
+
+        const bytesPerSample = bitsPerSample / 8;
+        const frameBytes = bytesPerSample * numChannels;
+        const numFrames = Math.floor(dataSize / frameBytes);
+        if (numFrames <= 0) return null;
+
+        // Map ultrasonic sample rates (>48 kHz) into a 24 kHz virtual AudioBuffer
+        // so all browsers accept 192/256/384 kHz WAVs without downsampling away ultrasound.
+        let scale = 1.0;
+        let bufferSR = sampleRate;
+        if (sampleRate > 48000) {{
+          bufferSR = 24000;
+          scale = sampleRate / bufferSR;
+        }} else if (sampleRate < 8000) {{
+          bufferSR = 24000;
+          scale = sampleRate / bufferSR;
+        }}
+
+        const buffer = ctx.createBuffer(numChannels, numFrames, bufferSR);
+        for (let ch = 0; ch < numChannels; ch++) {{
+          const out = buffer.getChannelData(ch);
+          let pos = dataOffset + ch * bytesPerSample;
+          if (audioFormat === 1 && bitsPerSample === 16) {{
+            for (let i = 0; i < numFrames; i++, pos += frameBytes) {{
+              out[i] = view.getInt16(pos, true) / 32768.0;
+            }}
+          }} else if (audioFormat === 1 && bitsPerSample === 8) {{
+            for (let i = 0; i < numFrames; i++, pos += frameBytes) {{
+              out[i] = (view.getUint8(pos) - 128) / 128.0;
+            }}
+          }} else if (audioFormat === 1 && bitsPerSample === 24) {{
+            for (let i = 0; i < numFrames; i++, pos += frameBytes) {{
+              let v = view.getUint8(pos) | (view.getUint8(pos + 1) << 8) | (view.getUint8(pos + 2) << 16);
+              if (v & 0x800000) v -= 0x1000000;
+              out[i] = v / 8388608.0;
+            }}
+          }} else if (audioFormat === 1 && bitsPerSample === 32) {{
+            for (let i = 0; i < numFrames; i++, pos += frameBytes) {{
+              out[i] = view.getInt32(pos, true) / 2147483648.0;
+            }}
+          }} else if (audioFormat === 3 && bitsPerSample === 32) {{
+            for (let i = 0; i < numFrames; i++, pos += frameBytes) {{
+              out[i] = view.getFloat32(pos, true);
+            }}
+          }} else {{
+            return null;
+          }}
+        }}
+
+        return {{ buffer, scale }};
+      }}
+
       function formatTime(sec) {{
         if (isNaN(sec) || sec < 0) sec = 0;
         const m = Math.floor(sec / 60);
@@ -219,25 +343,44 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
         return m + ":" + (s < 10 ? "0" : "") + s;
       }}
 
+      function setStatus(text, isError = false) {{
+        const el = document.getElementById("statusBadge");
+        el.textContent = text;
+        el.title = text;
+        if (isError) el.classList.add("error");
+        else el.classList.remove("error");
+      }}
+
+      function updateSpeedBadge(rate) {{
+        if (rate === 0.1) {{
+          setStatus("🦇 10x Slower (Audible)");
+        }} else if (rate === 1.0) {{
+          setStatus("⚡ Real-time (Ultrasonic)");
+        }} else {{
+          setStatus((1 / rate).toFixed(1) + "x Slower");
+        }}
+      }}
+
       function updateUI() {{
         if (!audioBuffer) return;
+        const effRate = getEffectiveRate();
         const bufDuration = audioBuffer.duration;
-        const playDuration = bufDuration / currentRate;
+        const playDuration = bufDuration / effRate;
 
         if (isPlaying && !isSeeking) {{
           const elapsedCtx = audioCtx.currentTime - startCtxTime;
-          const currentBufPos = offsetBufferTime + (elapsedCtx * currentRate);
-          
+          const currentBufPos = offsetBufferTime + (elapsedCtx * effRate);
+
           if (currentBufPos >= bufDuration) {{
             stopPlayback(true);
             return;
           }}
-          
-          const currentPlayPos = currentBufPos / currentRate;
+
+          const currentPlayPos = currentBufPos / effRate;
           document.getElementById("seekBar").value = (currentBufPos / bufDuration) * 100;
           document.getElementById("timeDisplay").textContent = formatTime(currentPlayPos) + " / " + formatTime(playDuration);
         }}
-        
+
         if (isPlaying) {{
           animId = requestAnimationFrame(updateUI);
         }}
@@ -255,11 +398,27 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
           document.getElementById("playBtn").disabled = true;
           try {{
             const resp = await fetch(audioUrl);
+            if (!resp.ok) {{
+              throw new Error("HTTP " + resp.status);
+            }}
             const arrayBuf = await resp.arrayBuffer();
-            audioBuffer = await ctx.decodeAudioData(arrayBuf);
+            const parsed = decodeUltrasonicWav(ctx, arrayBuf);
+            if (parsed) {{
+              audioBuffer = parsed.buffer;
+              virtualScale = parsed.scale;
+            }} else {{
+              audioBuffer = await ctx.decodeAudioData(arrayBuf);
+              virtualScale = 1.0;
+            }}
+            updateSpeedBadge(currentRate);
           }} catch (err) {{
-            document.getElementById("playLabel").textContent = "Error";
-            document.getElementById("statusBadge").textContent = "Failed to load audio";
+            document.getElementById("playLabel").textContent = "Retry";
+            const msg = (err && err.message) ? err.message : "Load failed";
+            if (msg.toLowerCase().includes("fetch") || msg.toLowerCase().includes("network")) {{
+              setStatus("CORS blocked — enable Server-side bat audio", true);
+            }} else {{
+              setStatus("Audio error: " + msg, true);
+            }}
             document.getElementById("playBtn").disabled = false;
             return;
           }}
@@ -275,19 +434,20 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
           try {{ currentSource.stop(); }} catch (e) {{}}
         }}
 
-        offsetBufferTime = bufOffset;
+        const effRate = getEffectiveRate();
+        offsetBufferTime = Math.max(0, Math.min(bufOffset, audioBuffer.duration));
         currentSource = ctx.createBufferSource();
         currentSource.buffer = audioBuffer;
-        currentSource.playbackRate.value = currentRate;
+        currentSource.playbackRate.value = effRate;
         currentSource.connect(ctx.destination);
-        
+
         startCtxTime = ctx.currentTime;
         currentSource.start(0, offsetBufferTime);
         isPlaying = true;
 
         document.getElementById("playIcon").textContent = "⏸";
         document.getElementById("playLabel").textContent = "Pause";
-        
+
         cancelAnimationFrame(animId);
         animId = requestAnimationFrame(updateUI);
       }}
@@ -295,9 +455,10 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
       function pausePlayback() {{
         if (!isPlaying) return;
         const ctx = getAudioContext();
+        const effRate = getEffectiveRate();
         const elapsedCtx = ctx.currentTime - startCtxTime;
-        offsetBufferTime = offsetBufferTime + (elapsedCtx * currentRate);
-        
+        offsetBufferTime = offsetBufferTime + (elapsedCtx * effRate);
+
         if (currentSource) {{
           try {{ currentSource.stop(); }} catch (e) {{}}
           currentSource = null;
@@ -316,15 +477,15 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
         }}
         isPlaying = false;
         cancelAnimationFrame(animId);
-        
+
         document.getElementById("playIcon").textContent = "▶";
         document.getElementById("playLabel").textContent = "Play";
-        
+
         if (resetToStart) {{
           offsetBufferTime = 0;
           document.getElementById("seekBar").value = 0;
           if (audioBuffer) {{
-            const playDuration = audioBuffer.duration / currentRate;
+            const playDuration = audioBuffer.duration / getEffectiveRate();
             document.getElementById("timeDisplay").textContent = "0:00 / " + formatTime(playDuration);
           }}
         }}
@@ -333,10 +494,11 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
       function onSeekInput() {{
         isSeeking = true;
         if (audioBuffer) {{
+          const effRate = getEffectiveRate();
           const pct = parseFloat(document.getElementById("seekBar").value) / 100;
           const targetBufPos = pct * audioBuffer.duration;
-          const targetPlayPos = targetBufPos / currentRate;
-          const playDuration = audioBuffer.duration / currentRate;
+          const targetPlayPos = targetBufPos / effRate;
+          const playDuration = audioBuffer.duration / effRate;
           document.getElementById("timeDisplay").textContent = formatTime(targetPlayPos) + " / " + formatTime(playDuration);
         }}
       }}
@@ -355,6 +517,7 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
       }}
 
       function setSpeed(rate) {{
+        const prevEffRate = getEffectiveRate(currentRate);
         currentRate = rate;
         ['0.1', '0.25', '0.5', '1.0'].forEach(s => {{
           const btn = document.getElementById('btn-' + s);
@@ -363,25 +526,22 @@ def render_bat_audio_player(audio_url: str, default_rate: float = 0.1):
         const activeBtn = document.getElementById('btn-' + rate.toString());
         if (activeBtn) activeBtn.classList.add('active');
 
-        if (rate === 0.1) {{
-          document.getElementById("statusBadge").textContent = "🦇 10x Slower (Audible)";
-        }} else if (rate === 1.0) {{
-          document.getElementById("statusBadge").textContent = "⚡ Real-time (Ultrasonic)";
-        }} else {{
-          document.getElementById("statusBadge").textContent = (1 / rate).toFixed(1) + "x Slower";
-        }}
+        updateSpeedBadge(rate);
 
         if (isPlaying) {{
           const ctx = getAudioContext();
           const elapsedCtx = ctx.currentTime - startCtxTime;
-          const currentBufPos = offsetBufferTime + (elapsedCtx * currentSource.playbackRate.value);
+          const currentBufPos = offsetBufferTime + (elapsedCtx * prevEffRate);
           startPlaybackAt(currentBufPos);
         }} else if (audioBuffer) {{
-          const playDuration = audioBuffer.duration / currentRate;
-          const currentPlayPos = offsetBufferTime / currentRate;
+          const effRate = getEffectiveRate();
+          const playDuration = audioBuffer.duration / effRate;
+          const currentPlayPos = offsetBufferTime / effRate;
           document.getElementById("timeDisplay").textContent = formatTime(currentPlayPos) + " / " + formatTime(playDuration);
         }}
       }}
+
+      updateSpeedBadge(currentRate);
     </script>
     </body>
     </html>
@@ -446,6 +606,7 @@ def render_recording_explorer(deployments=None):
     is_bat = (taxa_key == "bat")
     playback_speed = "0.1x (10x slower - Audible)"
     speed_float = 0.1
+    server_audio_mode = False
     if is_bat:
         playback_speed = st.sidebar.select_slider(
             "Default Bat Playback Rate:",
@@ -461,6 +622,11 @@ def render_recording_explorer(deployments=None):
             speed_float = 0.5
         elif "1.0x" in playback_speed:
             speed_float = 1.0
+        server_audio_mode = st.sidebar.checkbox(
+            "Server-side bat audio (CORS fallback)",
+            value=False,
+            help="Enable if browser playback is blocked by MinIO CORS. Time-expands WAV audio on the server and plays via native HTML5 audio.",
+        )
 
     # --- FETCH & CORRELATE DATA ---
     with st.spinner(f"Loading recordings for {selected_date}..."):
@@ -731,8 +897,27 @@ def render_recording_explorer(deployments=None):
                     # 4. Audio Player
                     audio_url = item["audio_url"]
                     if is_bat:
-                        # Dedicated Web Audio API player for ultrasonic time expansion
-                        render_bat_audio_player(audio_url, default_rate=speed_float)
+                        if server_audio_mode:
+                            audio_cache_key = f"bat_srv_audio_{item['wav_key']}_{speed_float}"
+                            if st.session_state.get(audio_cache_key):
+                                st.audio(st.session_state[audio_cache_key], format="audio/wav")
+                            else:
+                                if st.button(
+                                    f"🔊 Load Audio ({speed_float}x)",
+                                    key=f"load_bat_{current_page}_{item_index}",
+                                    use_container_width=True,
+                                ):
+                                    try:
+                                        expanded = spectrogram_service.get_time_expanded_wav(
+                                            item["wav_key"], playback_rate=speed_float
+                                        )
+                                        st.session_state[audio_cache_key] = expanded
+                                        st.rerun()
+                                    except Exception as e:
+                                        st.error(f"Audio load failed: {e}")
+                        else:
+                            # Dedicated Web Audio API player with manual 256 kHz PCM WAV decoding
+                            render_bat_audio_player(audio_url, default_rate=speed_float)
                     else:
                         st.audio(audio_url, format="audio/wav")
 

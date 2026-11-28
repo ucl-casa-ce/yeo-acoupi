@@ -201,10 +201,16 @@ def _build_s3_client(endpoint: str, access_key: str, secret_key: str):
         endpoint = "https://" + endpoint
     return boto3.client(
         "s3",
+        region_name="us-east-1",
         endpoint_url=endpoint,
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
-        config=Config(max_pool_connections=20, retries={"max_attempts": 3, "mode": "standard"}),
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            max_pool_connections=20,
+            retries={"max_attempts": 3, "mode": "standard"},
+        ),
     )
 
 
@@ -236,6 +242,34 @@ def fetch_object_bytes(key: str) -> bytes:
         return body.read()
     finally:
         body.close()
+
+
+def get_audio_url(wav_key: str, expires_in: int = 3600) -> str:
+    """
+    Returns a browser-accessible GET URL for a WAV object.
+    Uses a path-style SigV4 presigned URL when credentials are available so both
+    public and private MinIO prefixes work seamlessly, falling back to a direct URL.
+    """
+    cfg = load_s3_config()
+    bucket = cfg.get("BUCKET_NAME", "yeo")
+    endpoint = cfg.get("ENDPOINT_URL", "https://buckets.cetools.org").rstrip("/")
+    if not endpoint.startswith("http"):
+        endpoint = "https://" + endpoint
+
+    if cfg.get("ACCESS_KEY") and cfg.get("SECRET_KEY"):
+        try:
+            s3 = get_s3_client()
+            url = s3.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": bucket, "Key": wav_key},
+                ExpiresIn=expires_in,
+            )
+            if isinstance(url, str) and url.startswith("http"):
+                return url
+        except Exception:
+            pass
+
+    return f"{endpoint}/{bucket}/{wav_key}"
 
 
 def resolve_s3_folder(device_identifier: str) -> str:
@@ -406,7 +440,7 @@ def list_recordings_for_day(s3_folder: str, taxa: str, date_str: str) -> List[Di
     for wav_key, obj in wav_objects.items():
         filename = wav_key.split("/")[-1]
         stem = filename.rsplit(".", 1)[0]
-        audio_url = f"{endpoint}/{bucket}/{wav_key}"
+        audio_url = get_audio_url(wav_key)
 
         timestamp_dt = _parse_timestamp_from_filename(filename)
         time_display = timestamp_dt.strftime("%H:%M:%S UTC") if timestamp_dt else "Unknown Time"
