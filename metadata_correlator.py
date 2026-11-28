@@ -7,6 +7,7 @@ by timestamp and device ID.
 import os
 import re
 import toml
+import numpy as np
 import pandas as pd
 from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional
@@ -189,11 +190,15 @@ def build_device_filter_clause(device_identifiers: List[str]) -> str:
     return "|> filter(fn: (r) => " + " or ".join(device_filters) + ")"
 
 
-@st.cache_data(ttl=120)
-def fetch_day_detections(device_identifiers: List[str], date_str: str) -> pd.DataFrame:
+@st.cache_data(ttl=180)
+def fetch_detections_for_range(
+    device_identifiers: List[str],
+    start_iso: str,
+    stop_iso: str,
+) -> pd.DataFrame:
     """
-    Fetches all InfluxDB detection telemetry for specified device IDs on a given date.
-    Returns a pandas DataFrame sorted by timestamp.
+    Fetches all InfluxDB detection telemetry for specified device IDs across
+    an ISO-8601 UTC range [start_iso, stop_iso]. Returns a DataFrame sorted by _time.
     """
     cfg = load_influx_config()
     url = cfg.get("URL")
@@ -204,18 +209,11 @@ def fetch_day_detections(device_identifiers: List[str], date_str: str) -> pd.Dat
     if not (url and token and org):
         return pd.DataFrame()
 
-    try:
-        day_start = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-        start_time = (day_start - timedelta(seconds=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        stop_time = (day_start + timedelta(days=1, seconds=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    except Exception:
-        return pd.DataFrame()
-
     dev_filter_clause = build_device_filter_clause(device_identifiers)
 
     flux_query = f'''
     from(bucket: "{bucket}")
-      |> range(start: {start_time}, stop: {stop_time})
+      |> range(start: {start_iso}, stop: {stop_iso})
       |> filter(fn: (r) => r["_measurement"] == "acoupi_detections" or r["_measurement"] == "acoupi_data")
       {dev_filter_clause}
       |> filter(fn: (r) => r["_field"] == "c" or r["_field"] == "confidence" or r["_field"] == "confidence_score" or r["_field"] == "detection_score" or r["_field"] == "value" or r["_field"] == "s" or r["_field"] == "label" or r["_field"] == "species")
@@ -223,7 +221,7 @@ def fetch_day_detections(device_identifiers: List[str], date_str: str) -> pd.Dat
     '''
 
     try:
-        client = InfluxDBClient(url=url, token=token, org=org, timeout=15_000)
+        client = InfluxDBClient(url=url, token=token, org=org, timeout=30_000)
         query_api = client.query_api()
         df = query_api.query_data_frame(flux_query)
         client.close()
@@ -236,7 +234,7 @@ def fetch_day_detections(device_identifiers: List[str], date_str: str) -> pd.Dat
 
         # Parse Time
         df["_time"] = pd.to_datetime(df["_time"], utc=True)
-        df = df.sort_values(by="_time")
+        df = df.sort_values(by="_time").reset_index(drop=True)
 
         # Resolve Confidence
         conf_series = pd.Series(index=df.index, dtype="float64")
@@ -265,57 +263,93 @@ def fetch_day_detections(device_identifiers: List[str], date_str: str) -> pd.Dat
         return pd.DataFrame()
 
 
-def correlate_recordings_with_detections(
+@st.cache_data(ttl=120)
+def fetch_day_detections(device_identifiers: List[str], date_str: str) -> pd.DataFrame:
+    """
+    Fetches all InfluxDB detection telemetry for specified device IDs on a given date.
+    Returns a pandas DataFrame sorted by timestamp.
+    """
+    try:
+        day_start = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        start_time = (day_start - timedelta(seconds=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        stop_time = (day_start + timedelta(days=1, seconds=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception:
+        return pd.DataFrame()
+
+    return fetch_detections_for_range(device_identifiers, start_time, stop_time)
+
+
+def _resolve_device_identifiers(s3_folder: str, deployments: Optional[Dict] = None) -> List[str]:
+    if get_device_identifiers is not None:
+        return sorted(set(get_device_identifiers(s3_folder, deployments=deployments)))
+    dev_identifiers = [s3_folder]
+    if s3_folder in S3_FOLDER_TO_MAC:
+        dev_identifiers.append(S3_FOLDER_TO_MAC[s3_folder])
+    if s3_folder in S3_FOLDER_TO_DEVICE_NAME:
+        dev_identifiers.append(S3_FOLDER_TO_DEVICE_NAME[s3_folder])
+        dev_identifiers.append(S3_FOLDER_TO_DEVICE_NAME[s3_folder].lower())
+    return sorted(set(dev_identifiers))
+
+
+def _match_recordings_with_df(
     recordings: List[Dict],
-    s3_folder: str,
-    date_str: str,
+    det_df: pd.DataFrame,
     tolerance_seconds: int = 5,
-    deployments: Optional[Dict] = None,
 ) -> List[Dict]:
     """
-    Enriches each S3 recording dict with InfluxDB detection telemetry by matching timestamps.
+    Fast O(N log M) timestamp correlation using numpy searchsorted on sorted
+    epoch-second arrays so thousands of recordings across all dates match in milliseconds.
     """
-    if not recordings:
-        return []
+    has_dets = det_df is not None and not det_df.empty
+    det_epochs = None
+    det_common = None
+    det_sci = None
+    det_conf = None
+    det_cat = None
 
-    # Identify all possible identifiers for this device (legacy, offload_wavs, MAC, deployments)
-    if get_device_identifiers is not None:
-        dev_identifiers = get_device_identifiers(s3_folder, deployments=deployments)
+    if has_dets:
+        # Ensure ascending time order and extract epoch seconds as float64
+        det_sorted = det_df.sort_values(by="_time")
+        det_epochs = np.array([t.timestamp() for t in det_sorted["_time"]], dtype=np.float64)
+        det_common = det_sorted["Common_Name"].tolist()
+        det_sci = det_sorted["Scientific_Name"].tolist()
+        det_conf = det_sorted["Confidence"].tolist()
+        det_cat = det_sorted["Category"].tolist()
+        n_dets = len(det_epochs)
     else:
-        dev_identifiers = [s3_folder]
-        if s3_folder in S3_FOLDER_TO_MAC:
-            dev_identifiers.append(S3_FOLDER_TO_MAC[s3_folder])
-        if s3_folder in S3_FOLDER_TO_DEVICE_NAME:
-            dev_identifiers.append(S3_FOLDER_TO_DEVICE_NAME[s3_folder])
-            dev_identifiers.append(S3_FOLDER_TO_DEVICE_NAME[s3_folder].lower())
-
-    # Fetch detections from InfluxDB
-    det_df = fetch_day_detections(sorted(set(dev_identifiers)), date_str)
+        n_dets = 0
 
     enriched_recordings = []
     for rec in recordings:
         item = dict(rec)
         rec_time = item.get("timestamp")
 
-        matched = False
-        matched_row = None
+        matched_idx = None
+        if rec_time is not None and n_dets > 0:
+            rec_epoch = rec_time.timestamp()
+            pos = int(np.searchsorted(det_epochs, rec_epoch))
+            best_idx = None
+            best_diff = float("inf")
+            if pos < n_dets:
+                diff = abs(det_epochs[pos] - rec_epoch)
+                if diff < best_diff:
+                    best_diff = diff
+                    best_idx = pos
+            if pos > 0:
+                diff = abs(det_epochs[pos - 1] - rec_epoch)
+                if diff < best_diff:
+                    best_diff = diff
+                    best_idx = pos - 1
+            if best_idx is not None and best_diff <= tolerance_seconds:
+                matched_idx = best_idx
 
-        if rec_time and not det_df.empty:
-            # Find detections within tolerance window
-            diffs = (det_df["_time"] - rec_time).abs()
-            min_diff_idx = diffs.idxmin()
-            min_diff_sec = diffs.loc[min_diff_idx].total_seconds()
-
-            if min_diff_sec <= tolerance_seconds:
-                matched = True
-                matched_row = det_df.loc[min_diff_idx]
-
-        if matched and matched_row is not None:
+        if matched_idx is not None:
+            conf_val = det_conf[matched_idx]
             item["matched"] = True
-            item["common_name"] = str(matched_row.get("Common_Name", "Unknown"))
-            item["scientific_name"] = str(matched_row.get("Scientific_Name", ""))
-            item["confidence"] = float(matched_row["Confidence"]) if pd.notna(matched_row.get("Confidence")) else None
-            item["category"] = str(matched_row.get("Category", rec.get("taxa", "Other")))
+            item["common_name"] = str(det_common[matched_idx] or "Unknown")
+            item["scientific_name"] = str(det_sci[matched_idx] or "")
+            item["confidence"] = float(conf_val) if pd.notna(conf_val) else None
+            item["category"] = str(det_cat[matched_idx] or rec.get("taxa", "Other"))
         else:
             item["matched"] = False
             item["common_name"] = "Uncorrelated Detection"
@@ -323,7 +357,6 @@ def correlate_recordings_with_detections(
             item["confidence"] = None
             item["category"] = rec.get("taxa", "Unknown")
 
-        # Format display confidence
         if item["confidence"] is not None:
             item["confidence_pct"] = f"{item['confidence'] * 100:.1f}%"
         else:
@@ -332,3 +365,46 @@ def correlate_recordings_with_detections(
         enriched_recordings.append(item)
 
     return enriched_recordings
+
+
+def correlate_recordings_with_detections(
+    recordings: List[Dict],
+    s3_folder: str,
+    date_str: str,
+    tolerance_seconds: int = 5,
+    deployments: Optional[Dict] = None,
+) -> List[Dict]:
+    """
+    Enriches each S3 recording dict for a single day with InfluxDB detection telemetry.
+    """
+    if not recordings:
+        return []
+
+    dev_identifiers = _resolve_device_identifiers(s3_folder, deployments=deployments)
+    det_df = fetch_day_detections(dev_identifiers, date_str)
+    return _match_recordings_with_df(recordings, det_df, tolerance_seconds=tolerance_seconds)
+
+
+def correlate_recordings_for_device(
+    recordings: List[Dict],
+    s3_folder: str,
+    tolerance_seconds: int = 5,
+    deployments: Optional[Dict] = None,
+) -> List[Dict]:
+    """
+    Enriches all S3 recordings across multiple dates for a device using a single
+    spanning InfluxDB range query and O(N log M) timestamp matching.
+    """
+    if not recordings:
+        return []
+
+    timestamps = [r["timestamp"] for r in recordings if r.get("timestamp") is not None]
+    if not timestamps:
+        return _match_recordings_with_df(recordings, pd.DataFrame(), tolerance_seconds=tolerance_seconds)
+
+    start_iso = (min(timestamps) - timedelta(seconds=max(10, tolerance_seconds + 5))).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stop_iso = (max(timestamps) + timedelta(seconds=max(10, tolerance_seconds + 5))).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    dev_identifiers = _resolve_device_identifiers(s3_folder, deployments=deployments)
+    det_df = fetch_detections_for_range(dev_identifiers, start_iso, stop_iso)
+    return _match_recordings_with_df(recordings, det_df, tolerance_seconds=tolerance_seconds)

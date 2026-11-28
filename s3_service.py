@@ -393,6 +393,57 @@ def _parse_timestamp_from_filename(filename: str) -> Optional[datetime]:
     return None
 
 
+def _extract_date_from_key(wav_key: str) -> Optional[str]:
+    """Extracts YYYY-MM-DD from S3 key path segments (<device>/recordings/<taxa>/YYYY/M/D/file.wav)."""
+    parts = wav_key.strip("/").split("/")
+    for i in range(len(parts) - 3):
+        y_s, m_s, d_s = parts[i], parts[i + 1], parts[i + 2]
+        if y_s.isdigit() and len(y_s) == 4 and m_s.isdigit() and d_s.isdigit():
+            try:
+                return datetime(int(y_s), int(m_s), int(d_s)).strftime("%Y-%m-%d")
+            except ValueError:
+                continue
+    return None
+
+
+def _build_recording_dict(wav_key: str, obj: Dict, is_bat: bool, include_audio_url: bool = True) -> Dict:
+    """Normalizes an S3 WAV object into a standard recording dictionary."""
+    filename = wav_key.split("/")[-1]
+    stem = filename.rsplit(".", 1)[0]
+    timestamp_dt = _parse_timestamp_from_filename(filename)
+
+    if timestamp_dt:
+        date_str = timestamp_dt.strftime("%Y-%m-%d")
+        time_display = timestamp_dt.strftime("%H:%M:%S UTC")
+        datetime_display = timestamp_dt.strftime("%Y-%m-%d · %H:%M:%S UTC")
+    else:
+        date_str = _extract_date_from_key(wav_key) or "Unknown Date"
+        time_display = "Unknown Time"
+        datetime_display = f"{date_str} · Unknown Time"
+
+    uuid_val = ""
+    uuid_match = _UUID_RE.search(filename)
+    if uuid_match:
+        uuid_val = uuid_match.group(1)
+
+    etag = str(obj.get("ETag", "")).strip('"')
+
+    return {
+        "filename": filename,
+        "stem": stem,
+        "wav_key": wav_key,
+        "audio_url": get_audio_url(wav_key) if include_audio_url else None,
+        "timestamp": timestamp_dt,
+        "date_str": date_str,
+        "time_display": time_display,
+        "datetime_display": datetime_display,
+        "uuid": uuid_val,
+        "size_bytes": obj.get("Size", 0),
+        "etag": etag,
+        "taxa": "Bat" if is_bat else "Bird",
+    }
+
+
 @st.cache_data(ttl=120)
 def list_recordings_for_day(s3_folder: str, taxa: str, date_str: str) -> List[Dict]:
     """
@@ -402,8 +453,6 @@ def list_recordings_for_day(s3_folder: str, taxa: str, date_str: str) -> List[Di
     """
     cfg = load_s3_config()
     bucket = cfg.get("BUCKET_NAME", "yeo")
-    endpoint = cfg.get("ENDPOINT_URL", "https://buckets.cetools.org").rstrip("/")
-
     is_bat = taxa.lower() == "bat"
 
     try:
@@ -436,34 +485,52 @@ def list_recordings_for_day(s3_folder: str, taxa: str, date_str: str) -> List[Di
         except Exception as e:
             print(f"Error listing WAVs under {prefix}: {e}")
 
+    recordings = [
+        _build_recording_dict(wav_key, obj, is_bat=is_bat, include_audio_url=True)
+        for wav_key, obj in wav_objects.items()
+    ]
+
+    recordings.sort(
+        key=lambda r: (
+            r["timestamp"] if r["timestamp"] else datetime.min.replace(tzinfo=timezone.utc),
+            r["filename"],
+        )
+    )
+
+    return recordings
+
+
+@st.cache_data(ttl=300)
+def list_all_recordings_for_device(s3_folder: str, taxa: str) -> List[Dict]:
+    """
+    Lists all WAV recordings across all dates for a given device and taxa using
+    a single paginated prefix scan (<device>/recordings/<bats|birds>/).
+    Presigned audio URLs are resolved lazily on visible page items for speed.
+    """
+    cfg = load_s3_config()
+    bucket = cfg.get("BUCKET_NAME", "yeo")
+    is_bat = taxa.lower() == "bat"
+
+    s3 = get_s3_client()
+    paginator = s3.get_paginator("list_objects_v2")
+    base_prefix = _audio_base_prefix(s3_folder, taxa)
+
     recordings: List[Dict] = []
-    for wav_key, obj in wav_objects.items():
-        filename = wav_key.split("/")[-1]
-        stem = filename.rsplit(".", 1)[0]
-        audio_url = get_audio_url(wav_key)
-
-        timestamp_dt = _parse_timestamp_from_filename(filename)
-        time_display = timestamp_dt.strftime("%H:%M:%S UTC") if timestamp_dt else "Unknown Time"
-
-        uuid_val = ""
-        uuid_match = _UUID_RE.search(filename)
-        if uuid_match:
-            uuid_val = uuid_match.group(1)
-
-        etag = str(obj.get("ETag", "")).strip('"')
-
-        recordings.append({
-            "filename": filename,
-            "stem": stem,
-            "wav_key": wav_key,
-            "audio_url": audio_url,
-            "timestamp": timestamp_dt,
-            "time_display": time_display,
-            "uuid": uuid_val,
-            "size_bytes": obj.get("Size", 0),
-            "etag": etag,
-            "taxa": "Bat" if is_bat else "Bird",
-        })
+    seen_keys = set()
+    try:
+        for page in paginator.paginate(Bucket=bucket, Prefix=base_prefix):
+            for obj in page.get("Contents", []):
+                key = obj.get("Key", "")
+                if not key.lower().endswith(".wav") or _is_evidence_path(key):
+                    continue
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                recordings.append(
+                    _build_recording_dict(key, obj, is_bat=is_bat, include_audio_url=False)
+                )
+    except Exception as e:
+        print(f"Error listing all WAVs under {base_prefix}: {e}")
 
     recordings.sort(
         key=lambda r: (
