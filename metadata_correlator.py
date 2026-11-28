@@ -5,6 +5,7 @@ by timestamp and device ID.
 """
 
 import os
+import re
 import toml
 import pandas as pd
 from datetime import datetime, timezone, timedelta
@@ -12,12 +13,17 @@ from typing import Dict, List, Optional
 import streamlit as st
 from influxdb_client import InfluxDBClient
 
-# Import species resolver from yeo-vis if available, or initialize local database
 try:
-    from s3_service import S3_FOLDER_TO_MAC, S3_FOLDER_TO_DEVICE_NAME
+    from s3_service import (
+        S3_FOLDER_TO_MAC,
+        S3_FOLDER_TO_DEVICE_NAME,
+        get_device_identifiers,
+    )
 except ImportError:
     S3_FOLDER_TO_MAC = {}
     S3_FOLDER_TO_DEVICE_NAME = {}
+    get_device_identifiers = None
+
 
 def load_influx_config() -> dict:
     """Loads InfluxDB configuration from secrets or environment."""
@@ -27,7 +33,7 @@ def load_influx_config() -> dict:
         "ORG": os.getenv("STREAMLIT_INFLUX_ORG") or os.getenv("INFLUX_ORG"),
         "BUCKET": os.getenv("STREAMLIT_INFLUX_BUCKET") or os.getenv("INFLUX_BUCKET", "CE_yeo"),
     }
-    
+
     # Check Streamlit secrets
     try:
         if hasattr(st, "secrets"):
@@ -55,6 +61,7 @@ def load_influx_config() -> dict:
             pass
 
     return config
+
 
 # Cache species lookup table
 @st.cache_data
@@ -94,6 +101,7 @@ def get_species_database():
     process_file(bat_file, "Bat")
     process_file(bird_file, "Bird")
     return id_map, class_map, common_map, species_map
+
 
 def resolve_species(val) -> Dict[str, str]:
     """Resolves a raw species ID or string to common name, species, and taxa category."""
@@ -151,6 +159,36 @@ def resolve_species(val) -> Dict[str, str]:
 
     return {"common_name": val_str, "species": val_str, "category": "Other"}
 
+
+def _escape_flux_regex(value: str) -> str:
+    """Escapes regex metacharacters and forward slashes for Flux regex literals /.../."""
+    return re.escape(value).replace("/", r"\/")
+
+
+def build_device_filter_clause(device_identifiers: List[str]) -> str:
+    """
+    Builds a safe, case-insensitive, boundary-aware Flux filter clause so short
+    node IDs (e.g. yeo-unoq-2) do not falsely match longer IDs (e.g. yeo-unoq-24).
+    """
+    seen = set()
+    device_filters = []
+    for d in device_identifiers:
+        d_clean = str(d).strip()
+        if not d_clean:
+            continue
+        low = d_clean.lower()
+        if low in seen:
+            continue
+        seen.add(low)
+        escaped = _escape_flux_regex(d_clean)
+        device_filters.append(f'r["device_id"] =~ /(?i)^{escaped}$/')
+        device_filters.append(f'r["topic"] =~ /(?i)(^|\\/){escaped}(\\/|$)/')
+
+    if not device_filters:
+        return ""
+    return "|> filter(fn: (r) => " + " or ".join(device_filters) + ")"
+
+
 @st.cache_data(ttl=120)
 def fetch_day_detections(device_identifiers: List[str], date_str: str) -> pd.DataFrame:
     """
@@ -167,24 +205,13 @@ def fetch_day_detections(device_identifiers: List[str], date_str: str) -> pd.Dat
         return pd.DataFrame()
 
     try:
-        start_time = f"{date_str}T00:00:00Z"
-        stop_time = f"{date_str}T23:59:59Z"
+        day_start = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        start_time = (day_start - timedelta(seconds=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        stop_time = (day_start + timedelta(days=1, seconds=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
     except Exception:
         return pd.DataFrame()
 
-    # Build device filter clause
-    device_filters = []
-    for d in device_identifiers:
-        d_clean = d.strip()
-        if d_clean:
-            device_filters.append(f'r["device_id"] == "{d_clean}"')
-            device_filters.append(f'r["topic"] =~ /.*{d_clean}.*/')
-
-    dev_filter_clause = " or ".join(device_filters)
-    if dev_filter_clause:
-        dev_filter_clause = f'|> filter(fn: (r) => {dev_filter_clause})'
-    else:
-        dev_filter_clause = ""
+    dev_filter_clause = build_device_filter_clause(device_identifiers)
 
     flux_query = f'''
     from(bucket: "{bucket}")
@@ -237,11 +264,13 @@ def fetch_day_detections(device_identifiers: List[str], date_str: str) -> pd.Dat
         print(f"Error querying InfluxDB for detections: {e}")
         return pd.DataFrame()
 
+
 def correlate_recordings_with_detections(
     recordings: List[Dict],
     s3_folder: str,
     date_str: str,
-    tolerance_seconds: int = 5
+    tolerance_seconds: int = 5,
+    deployments: Optional[Dict] = None,
 ) -> List[Dict]:
     """
     Enriches each S3 recording dict with InfluxDB detection telemetry by matching timestamps.
@@ -249,16 +278,19 @@ def correlate_recordings_with_detections(
     if not recordings:
         return []
 
-    # Identify all possible identifiers for this device
-    dev_identifiers = [s3_folder]
-    if s3_folder in S3_FOLDER_TO_MAC:
-        dev_identifiers.append(S3_FOLDER_TO_MAC[s3_folder])
-    if s3_folder in S3_FOLDER_TO_DEVICE_NAME:
-        dev_identifiers.append(S3_FOLDER_TO_DEVICE_NAME[s3_folder])
-        dev_identifiers.append(S3_FOLDER_TO_DEVICE_NAME[s3_folder].lower())
+    # Identify all possible identifiers for this device (legacy, offload_wavs, MAC, deployments)
+    if get_device_identifiers is not None:
+        dev_identifiers = get_device_identifiers(s3_folder, deployments=deployments)
+    else:
+        dev_identifiers = [s3_folder]
+        if s3_folder in S3_FOLDER_TO_MAC:
+            dev_identifiers.append(S3_FOLDER_TO_MAC[s3_folder])
+        if s3_folder in S3_FOLDER_TO_DEVICE_NAME:
+            dev_identifiers.append(S3_FOLDER_TO_DEVICE_NAME[s3_folder])
+            dev_identifiers.append(S3_FOLDER_TO_DEVICE_NAME[s3_folder].lower())
 
     # Fetch detections from InfluxDB
-    det_df = fetch_day_detections(dev_identifiers, date_str)
+    det_df = fetch_day_detections(sorted(set(dev_identifiers)), date_str)
 
     enriched_recordings = []
     for rec in recordings:

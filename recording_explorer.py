@@ -12,6 +12,21 @@ from datetime import datetime, timezone
 
 import s3_service
 import metadata_correlator
+import spectrogram_service
+
+
+@st.dialog("🔍 Full Spectrogram", width="large")
+def _show_spectrogram_dialog(title: str, png_bytes: bytes, download_filename: str, caption: str):
+    """Modal zoom viewer for on-demand generated spectrograms."""
+    st.markdown(f"**{title}**")
+    st.image(png_bytes, caption=caption, width="stretch")
+    st.download_button(
+        "⬇️ Download Full PNG",
+        data=png_bytes,
+        file_name=download_filename,
+        mime="image/png",
+        key=f"dialog_dl_{download_filename}",
+    )
 
 def get_species_group(common_name: str, scientific_name: str, taxa: str) -> str:
     """Classifies a species into a higher-level ecological type / guild / family."""
@@ -393,8 +408,8 @@ def render_recording_explorer(deployments=None):
     # Build friendly device names for display
     device_options = {}
     for folder in available_s3_folders:
-        friendly = s3_service.S3_FOLDER_TO_DEVICE_NAME.get(folder, folder)
-        disp = f"{friendly} ({folder})"
+        friendly = s3_service.get_friendly_device_name(folder, deployments=deployments)
+        disp = f"{friendly} ({folder})" if friendly != folder else folder
         device_options[disp] = folder
 
     selected_disp = st.sidebar.selectbox(
@@ -451,7 +466,11 @@ def render_recording_explorer(deployments=None):
     with st.spinner(f"Loading recordings for {selected_date}..."):
         raw_recordings = s3_service.list_recordings_for_day(selected_s3_folder, taxa_key, selected_date)
         enriched_recordings = metadata_correlator.correlate_recordings_with_detections(
-            raw_recordings, selected_s3_folder, selected_date, tolerance_seconds=4
+            raw_recordings,
+            selected_s3_folder,
+            selected_date,
+            tolerance_seconds=4,
+            deployments=deployments,
         )
 
     if not enriched_recordings:
@@ -557,18 +576,19 @@ def render_recording_explorer(deployments=None):
         filtered_recordings.append(r)
 
     # --- APPLY SORTING ---
+    min_dt = datetime.min.replace(tzinfo=timezone.utc)
     if "Earliest First" in sort_option:
-        filtered_recordings.sort(key=lambda r: r["timestamp"] if r.get("timestamp") else datetime.min.replace(tzinfo=timezone.utc))
+        filtered_recordings.sort(key=lambda r: r.get("timestamp") or min_dt)
     elif "Latest First" in sort_option:
-        filtered_recordings.sort(key=lambda r: r["timestamp"] if r.get("timestamp") else datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+        filtered_recordings.sort(key=lambda r: r.get("timestamp") or min_dt, reverse=True)
     elif "Confidence: Highest First" in sort_option:
-        filtered_recordings.sort(key=lambda r: (r["confidence"] if r.get("confidence") is not None else -1.0, r["timestamp"]), reverse=True)
+        filtered_recordings.sort(key=lambda r: (r["confidence"] if r.get("confidence") is not None else -1.0, r.get("timestamp") or min_dt), reverse=True)
     elif "Confidence: Lowest First" in sort_option:
-        filtered_recordings.sort(key=lambda r: (r["confidence"] if r.get("confidence") is not None else 999.0, r["timestamp"]))
+        filtered_recordings.sort(key=lambda r: (r["confidence"] if r.get("confidence") is not None else 999.0, r.get("timestamp") or min_dt))
     elif "Species Name: A → Z" in sort_option:
-        filtered_recordings.sort(key=lambda r: (r.get("common_name", "zzz"), r["timestamp"]))
+        filtered_recordings.sort(key=lambda r: (r.get("common_name", "zzz"), r.get("timestamp") or min_dt))
     elif "Species Name: Z → A" in sort_option:
-        filtered_recordings.sort(key=lambda r: (r.get("common_name", ""), r["timestamp"]), reverse=True)
+        filtered_recordings.sort(key=lambda r: (r.get("common_name", ""), r.get("timestamp") or min_dt), reverse=True)
 
     # --- SUMMARY KPI METRICS ---
     total_recs = len(enriched_recordings)
@@ -617,6 +637,17 @@ def render_recording_explorer(deployments=None):
     end_idx = min(start_idx + items_per_page, total_filtered)
     page_items = filtered_recordings[start_idx:end_idx]
 
+    # --- RESOLVE SPECTROGRAMS FOR CURRENT PAGE IN PARALLEL ---
+    if spectrogram_service.is_page_cached(page_items, taxa=taxa_key):
+        page_spectrograms = spectrogram_service.resolve_page_spectrograms(
+            page_items, taxa=taxa_key
+        )
+    else:
+        with st.spinner("Generating spectrograms for current page..."):
+            page_spectrograms = spectrogram_service.resolve_page_spectrograms(
+                page_items, taxa=taxa_key
+            )
+
     # --- RECORDING GALLERY GRID (3 Columns) ---
     st.markdown(f"#### 🖼️ Gallery — Page {current_page} of {total_pages}")
     cols_per_row = 3
@@ -626,6 +657,8 @@ def render_recording_explorer(deployments=None):
         cols = st.columns(cols_per_row)
 
         for idx, item in enumerate(row_items):
+            item_index = start_idx + row_start + idx
+            spec_info = page_spectrograms.get(item["wav_key"], {})
             with cols[idx]:
                 with st.container(border=True):
                     # 1. Header with Time & Telemetry Status
@@ -659,12 +692,18 @@ def render_recording_explorer(deployments=None):
                             unsafe_allow_html=True
                         )
 
-                    # 2. Spectrogram Image
-                    st.image(
-                        item["spect_url"],
-                        caption=f"{item['filename']}",
-                        width="stretch"
-                    )
+                    # 2. Spectrogram Image (On-Demand Generated & Cached PNG)
+                    png_bytes = spec_info.get("bytes")
+                    if png_bytes:
+                        st.image(
+                            png_bytes,
+                            caption=f"{item['filename']}",
+                            width="stretch"
+                        )
+                    else:
+                        st.warning(
+                            f"Could not render spectrogram: {spec_info.get('error', 'Unavailable')}"
+                        )
 
                     # 3. Species Classification Pill with Species Group Tag
                     if item["matched"]:
@@ -697,12 +736,27 @@ def render_recording_explorer(deployments=None):
                     else:
                         st.audio(audio_url, format="audio/wav")
 
-                    # 5. Direct Links to Audio and Spectrogram
-                    col_link1, col_link2 = st.columns(2)
-                    with col_link1:
+                    # 5. Direct Links / Actions for Audio and Spectrogram
+                    if png_bytes:
+                        png_filename = f"{item.get('stem') or item['filename'].rsplit('.', 1)[0]}.png"
+                        col_link1, col_link2, col_link3 = st.columns([1.15, 0.95, 0.95])
+                        with col_link1:
+                            st.markdown(f"[📥 WAV File]({audio_url})")
+                        with col_link2:
+                            if st.button("🔍 Zoom", key=f"zoom_{current_page}_{item_index}", use_container_width=True):
+                                dlg_title = f"{item['common_name']} · {time_label}" if item["matched"] else time_label
+                                _show_spectrogram_dialog(dlg_title, png_bytes, png_filename, item["filename"])
+                        with col_link3:
+                            st.download_button(
+                                "⬇️ PNG",
+                                data=png_bytes,
+                                file_name=png_filename,
+                                mime="image/png",
+                                key=f"dl_{current_page}_{item_index}",
+                                use_container_width=True,
+                            )
+                    else:
                         st.markdown(f"[📥 WAV File]({audio_url})")
-                    with col_link2:
-                        st.markdown(f"[🔍 Full PNG]({item['spect_url']})")
 
     st.markdown("---")
     st.caption("Bioacoustic Spectrogram & Audio Explorer · Powered by Silo S3, InfluxDB, & Streamlit")
