@@ -513,10 +513,16 @@ def make_time_expanded_wav(wav_bytes: bytes, playback_rate: float = 0.1) -> byte
     return out.getvalue()
 
 
-def get_time_expanded_wav(wav_key: str, playback_rate: float = 0.1) -> bytes:
+def _get_time_expanded_wav_impl(wav_key: str, playback_rate: float = 0.1, etag: str = "") -> bytes:
     """Fetches a bat WAV from MinIO server-side and returns a time-expanded WAV."""
     wav_bytes = s3_service.fetch_object_bytes(wav_key)
     return make_time_expanded_wav(wav_bytes, playback_rate=playback_rate)
+
+
+if st is not None:
+    get_time_expanded_wav = st.cache_data(max_entries=48, show_spinner=False)(_get_time_expanded_wav_impl)
+else:
+    get_time_expanded_wav = _get_time_expanded_wav_impl
 
 
 def is_page_cached(
