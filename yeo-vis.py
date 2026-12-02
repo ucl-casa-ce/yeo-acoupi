@@ -1462,14 +1462,10 @@ with tab_heatmap:
                 inv_map = {v: k for k, v in disp_names_map.items()}
                 devices_to_render = [inv_map.get(selected_hm_disp, selected_hm_disp)]
 
-        for dev_id in devices_to_render:
+        compact_date_labels = [d.strftime("%d %b") for d in date_list]
+
+        for idx_dev, dev_id in enumerate(devices_to_render):
             friendly_name = deployments[dev_id]["name"] if dev_id in deployments and deployments[dev_id].get("name") else dev_id
-            
-            # Format header with backticks around MAC/dev_id to prevent Streamlit interpreting ':cd:' as an emoji
-            if friendly_name != dev_id:
-                disp_header = f"#### {friendly_name} (`{dev_id}`)"
-            else:
-                disp_header = f"#### `{dev_id}`"
 
             dev_act = combined_act[combined_act["Device"] == dev_id]
             if not dev_act.empty:
@@ -1508,45 +1504,75 @@ with tab_heatmap:
                 text_matrix.append(text_row)
 
             uptime_pct = (online_hours / elapsed_hours * 100.0) if elapsed_hours > 0 else 0.0
+            uptime_color = "#2f9e44" if uptime_pct >= 80 else ("#f08c00" if uptime_pct >= 40 else "#e03131")
 
-            st.markdown(disp_header)
-            sc1, sc2, sc3 = st.columns([1.5, 1.5, 3])
-            sc1.metric("Operational Uptime", f"{uptime_pct:.1f}%")
-            sc2.metric("Active Hours", f"{online_hours} / {elapsed_hours} hrs")
-            with sc3:
-                st.caption(f"Status: **{online_hours}** hours active out of **{elapsed_hours}** elapsed hours in selected {num_days}-day window.")
-
-            fig_hm = go.Figure(
-                data=go.Heatmap(
-                    z=z_matrix,
-                    x=date_labels,
-                    y=hour_labels,
-                    colorscale=[
-                        [0.0, "#e03131"],   # Red for Offline (0)
-                        [0.5, "#e03131"],
-                        [0.5, "#2f9e44"],   # Green for Online (1)
-                        [1.0, "#2f9e44"]
-                    ],
-                    zmin=0,
-                    zmax=1,
-                    xgap=3,
-                    ygap=2,
-                    showscale=False,
-                    text=text_matrix,
-                    hoverinfo="text"
+            col_info, col_hm = st.columns([1.3, 4.7], vertical_alignment="center")
+            with col_info:
+                sub_id_html = (
+                    f"<div style='font-size: 0.75rem; color: #64748b; font-family: monospace;'>{dev_id}</div>"
+                    if friendly_name != dev_id else ""
                 )
-            )
+                st.markdown(
+                    f"<div style='line-height: 1.35;'>"
+                    f"  <div style='font-size: 0.98rem; font-weight: 700;'>{friendly_name}</div>"
+                    f"  {sub_id_html}"
+                    f"  <div style='margin-top: 6px; font-size: 1.15rem; font-weight: 700; color: {uptime_color};'>{uptime_pct:.1f}% <span style='font-size: 0.78rem; font-weight: 500; color: #475569;'>uptime</span></div>"
+                    f"  <div style='font-size: 0.78rem; color: #475569;'>{online_hours} / {elapsed_hours} active hrs ({num_days}d)</div>"
+                    f"</div>",
+                    unsafe_allow_html=True
+                )
 
-            fig_hm.update_layout(
-                xaxis=dict(title="Calendar Date", type="category", tickangle=-30),
-                yaxis=dict(title="Hour of Day (00:00 – 23:00 UTC)", dtick=1, autorange="reversed"),
-                margin=dict(l=50, r=20, t=10, b=40),
-                height=380,
-                template="plotly_white"
-            )
+            with col_hm:
+                fig_hm = go.Figure(
+                    data=go.Heatmap(
+                        z=z_matrix,
+                        x=compact_date_labels,
+                        y=hour_labels,
+                        colorscale=[
+                            [0.0, "#e03131"],   # Red for Offline (0)
+                            [0.5, "#e03131"],
+                            [0.5, "#2f9e44"],   # Green for Online (1)
+                            [1.0, "#2f9e44"]
+                        ],
+                        zmin=0,
+                        zmax=1,
+                        xgap=2,
+                        ygap=1,
+                        showscale=False,
+                        text=text_matrix,
+                        hoverinfo="text"
+                    )
+                )
 
-            st.plotly_chart(fig_hm, use_container_width=True, key=f"fig_hm_{dev_id}")
-            st.divider()
+                # ~4px cell + 1px gap per hour (24 * 5px = 120px plot area)
+                fig_hm.update_layout(
+                    xaxis=dict(
+                        type="category",
+                        tickangle=0 if num_days <= 10 else -35,
+                        tickfont=dict(size=9),
+                        fixedrange=True,
+                    ),
+                    yaxis=dict(
+                        tickmode="array",
+                        tickvals=["00:00", "06:00", "12:00", "18:00", "23:00"],
+                        tickfont=dict(size=9),
+                        autorange="reversed",
+                        fixedrange=True,
+                    ),
+                    margin=dict(l=38, r=8, t=4, b=28 if num_days <= 10 else 36),
+                    height=152 if num_days <= 10 else 160,
+                    template="plotly_white"
+                )
+
+                st.plotly_chart(
+                    fig_hm,
+                    use_container_width=True,
+                    config={"displayModeBar": False},
+                    key=f"fig_hm_{dev_id}"
+                )
+
+            if idx_dev < len(devices_to_render) - 1:
+                st.markdown("<hr style='margin: 4px 0 8px 0; border: none; border-top: 1px solid #e2e8f0;'>", unsafe_allow_html=True)
 
 with tab_map:
     st.subheader("Active Node Locations")
