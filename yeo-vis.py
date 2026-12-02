@@ -110,7 +110,7 @@ DEVICE_NAME_OVERRIDES = {
 DEPLOYED_METADATA = {
     "14:b5:cd:e9:a9:c7": {"name": "UNOQ-14-YV", "latitude": 51.314801, "longitude": -2.689629, "version": "0.4.0"},
     "14:b5:cd:ea:42:3f": {"name": "UNOQ-15-YV", "latitude": 51.275721, "longitude": -2.69111, "version": "0.8.0"},
-    "14:b5:cd:ea:c5:4b": {"name": "UNOQ-17-YV", "latitude": 51.329258, "longitude": -2.701774, "version": "0.4.0"},
+    "14:b5:cd:ea:c5:4b": {"name": "UNOQ-17-YV", "latitude": 51.327556, "longitude": -2.708759, "version": "0.8.0"},
     "14:b5:cd:ea:08:1b": {"name": "UNOQ-18-YV", "latitude": 51.317586, "longitude": -2.696953, "version": "0.4.0"},
     "14:b5:cd:e9:65:17": {"name": "UNOQ-19-YV", "latitude": 51.3252009, "longitude": -2.699526, "version": "0.4.0"},
     "14:b5:cd:ea:22:55": {"name": "UNOQ-20-YV", "latitude": 51.311828, "longitude": -2.6726, "version": "0.4.0"},
@@ -120,6 +120,11 @@ DEPLOYED_METADATA = {
     "14:b5:cd:ea:1e:6d": {"name": "UNOQ-29-YV", "latitude": 51.305855, "longitude": -2.671789, "version": "0.4.0"},
     "14:b5:cd:ea:1d:a5": {"name": "UNOQ-30-YV", "latitude": 51.310351, "longitude": -2.682779, "version": "0.4.0"},
     "14:b5:cd:ea:07:9f": {"name": "UNOQ-31-YV", "latitude": 51.330145, "longitude": -2.706942, "version": "0.4.0"},
+}
+
+# Explicit coordinate overrides that take precedence over InfluxDB deployment records
+COORDINATE_OVERRIDES = {
+    "14:b5:cd:ea:c5:4b": (51.327556, -2.708759),  # UNOQ-17-YV
 }
 
 def is_deployed(dev_id, deployments_map):
@@ -426,6 +431,9 @@ def fetch_device_deployments():
                 mapping[canon_id]["longitude"] = DEPLOYED_METADATA[canon_id]["longitude"]
             if not mapping[canon_id].get("version"):
                 mapping[canon_id]["version"] = DEPLOYED_METADATA[canon_id]["version"]
+        # Explicit coordinate overrides (supersede InfluxDB values)
+        if canon_id in COORDINATE_OVERRIDES:
+            mapping[canon_id]["latitude"], mapping[canon_id]["longitude"] = COORDINATE_OVERRIDES[canon_id]
 
     return mapping
 
