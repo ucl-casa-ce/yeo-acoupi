@@ -951,7 +951,7 @@ if page == "Recording Explorer":
     st.stop()
 
 # --- HEADER TITLE ---
-st.title("🌿 Yeo Valley Bioacoustic Monitoring")
+st.title("Yeo Valley Bioacoustic Monitoring")
 
 if page == "Info + Map":
     st.markdown("### About the Project")
@@ -1266,11 +1266,11 @@ else:
 
 # --- RECENT DETECTIONS, TELEMETRY & HEATMAP TABS ---
 tab_recent, tab_telemetry, tab_heatmap, tab_map, tab_species_ref = st.tabs([
-    "🕒 Recent Detections Feed",
-    "📊 Hardware & System Telemetry",
-    "🗓️ Operational Activity Heatmaps",
-    "📍 Map View",
-    "📖 Species Reference List"
+    "Recent Detections Feed",
+    "Hardware & System Telemetry",
+    "Operational Activity Heatmaps",
+    "Map View",
+    "Species Reference List"
 ])
 
 with tab_recent:
@@ -1390,7 +1390,7 @@ with tab_telemetry:
         st.info("Telemetry data (CPU/RAM/SHM) is available when cellular nodes report heartbeats.")
 
 with tab_heatmap:
-    st.subheader("🗓️ Device Operational Activity Heatmaps (24h Diurnal Grid)")
+    st.subheader("Device Operational Activity Heatmaps (24h Diurnal Grid)")
     st.markdown("""
     This view maps hourly reporting activity across each calendar day to reveal operational patterns (e.g. duty cycles, battery/solar schedules, or cellular transmission windows).
     * 🟢 **Green (Online / Reporting)**: The device successfully transmitted at least one telemetry or detection payload in that UTC hour.

@@ -15,7 +15,7 @@ import metadata_correlator
 import spectrogram_service
 
 
-@st.dialog("🔍 Full Spectrogram", width="large")
+@st.dialog("Full Spectrogram", width="large")
 def _show_spectrogram_dialog(title: str, png_bytes: bytes, download_filename: str, caption: str):
     """Modal zoom viewer for on-demand generated spectrograms."""
     st.markdown(f"**{title}**")
@@ -269,14 +269,18 @@ def _render_cards_grid(
 
 def render_recording_explorer(deployments=None):
     """Renders the main Recording & Spectrogram Explorer page."""
-    st.markdown("## 🎙️ Bioacoustic Recording & Spectrogram Explorer")
+    total_bucket_recordings = s3_service.count_bucket_recordings()
+    if total_bucket_recordings is not None:
+        st.markdown(f"## Bioacoustic Recording & Spectrogram Explorer ({total_bucket_recordings:,} recordings)")
+    else:
+        st.markdown("## Bioacoustic Recording & Spectrogram Explorer")
     st.caption(
         "Browse edge-captured spectrograms, listen to synced audio recordings, and audit "
         "machine learning classifications (**BatDetect2** & **BirdNET**) against central InfluxDB telemetry."
     )
 
     # --- SIDEBAR CONTROLS ---
-    st.sidebar.markdown("### 🎛️ Explorer Controls")
+    st.sidebar.markdown("### Explorer Controls")
 
     # 1. Device Selection
     available_s3_folders = s3_service.list_available_s3_devices()
@@ -393,7 +397,7 @@ def render_recording_explorer(deployments=None):
 
     # --- FILTERS IN SIDEBAR ---
     st.sidebar.markdown("---")
-    st.sidebar.markdown("### 🔍 Filters & Sorting")
+    st.sidebar.markdown("### Filters & Sorting")
 
     # 1. Species Group / Type Filter (with counts!)
     group_counts = defaultdict(int)
@@ -565,7 +569,7 @@ def render_recording_explorer(deployments=None):
     # --- SPECIES TYPE BREAKDOWN TABLE (By Species Type mode) ---
     if is_species_mode:
         summary_df = _build_species_group_summary(enriched_recordings)
-        with st.expander(f"🧬 Species Type Breakdown across {selected_disp} ({len(summary_df)} groups)", expanded=True):
+        with st.expander(f"Species Type Breakdown across {selected_disp} ({len(summary_df)} groups)", expanded=True):
             st.dataframe(summary_df, use_container_width=True, hide_index=True)
 
     st.markdown("---")
@@ -614,7 +618,7 @@ def render_recording_explorer(deployments=None):
             )
 
     # --- RECORDING GALLERY GRID (3 Columns) ---
-    st.markdown(f"#### 🖼️ Gallery — Page {current_page} of {total_pages}")
+    st.markdown(f"#### Gallery — Page {current_page} of {total_pages}")
 
     if is_species_mode:
         # Render grouped sections on the active page with Species Type headers
@@ -626,10 +630,9 @@ def render_recording_explorer(deployments=None):
         for r in filtered_recordings:
             filtered_group_totals[r["species_group"]] += 1
 
-        taxa_emoji = "🦇" if is_bat else "🐦"
         for g_idx, (group_name, group_items) in enumerate(page_groups.items()):
             total_in_group = filtered_group_totals[group_name]
-            st.markdown(f"##### {taxa_emoji} {group_name} ({total_in_group:,} matching)")
+            st.markdown(f"##### {group_name} ({total_in_group:,} matching)")
             _render_cards_grid(
                 items=group_items,
                 page_spectrograms=page_spectrograms,

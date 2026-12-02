@@ -7,6 +7,7 @@ recordings stored in the unified Silo / MinIO S3 layout:
 
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 import boto3
 from botocore.config import Config
 import toml
@@ -542,3 +543,39 @@ def list_all_recordings_for_device(s3_folder: str, taxa: str) -> List[Dict]:
     )
 
     return recordings
+
+
+def _count_wavs_under_prefix(bucket: str, prefix: str) -> int:
+    """Counts non-evidence WAV files under a single S3 prefix."""
+    s3 = get_s3_client()
+    paginator = s3.get_paginator("list_objects_v2")
+    count = 0
+    for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+        for obj in page.get("Contents", []):
+            key = obj.get("Key", "")
+            if key.lower().endswith(".wav") and not _is_evidence_path(key):
+                count += 1
+    return count
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def count_bucket_recordings() -> Optional[int]:
+    """
+    Counts all non-evidence WAV recording files across all device folders in the S3 bucket.
+    Scans device recording prefixes in parallel and caches the result for 15 minutes.
+    """
+    cfg = load_s3_config()
+    bucket = cfg.get("BUCKET_NAME", "yeo")
+    folders = list_available_s3_devices()
+    if not folders:
+        return 0
+
+    prefixes = [f"{folder}/recordings/" for folder in folders]
+    try:
+        max_workers = min(8, len(prefixes))
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            counts = list(executor.map(lambda p: _count_wavs_under_prefix(bucket, p), prefixes))
+        return sum(counts)
+    except Exception as e:
+        print(f"Error counting S3 bucket recordings: {e}")
+        return None
