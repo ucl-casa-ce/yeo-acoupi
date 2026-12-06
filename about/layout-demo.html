@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Layout Class Demo — iA Presenter Reveal.js Template</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reset.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    /* Demo-only class label in top-right corner so each template is self-documenting */
+    .demo-tag {
+      position: absolute;
+      top: 18px;
+      right: 22px;
+      font-family: var(--r-code-font);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 4px 10px;
+      background: rgba(17, 17, 17, 0.08);
+      color: #55555a;
+      z-index: 10;
+    }
+    .dark .demo-tag {
+      background: rgba(255, 255, 255, 0.14);
+      color: #e5e5ea;
+    }
+  </style>
+</head>
+<body>
+  <div class="reveal">
+    <div class="slides">
+
+      <!-- 1. INDEX / INTRO -->
+      <section class="ia-statement" data-background-color="#ffffff">
+        <span class="demo-tag">section.ia-statement</span>
+        <h1>Layout template gallery.</h1>
+        <p>Use arrow keys to preview each layout class in <code>styles.css</code>. Press <strong>S</strong> for Speaker View to see the copy-paste HTML snippet for each slide.</p>
+        <aside class="notes">
+          TEMPLATE GALLERY OVERVIEW
+          This file demonstrates every layout class defined in about/styles.css:
+          1. ia-cover (dark full-bleed photo)
+          2. ia-statement (light big number, and dark headline)
+          3. ia-split (50/50 edge-to-edge photo, and 50/50 contained visual + habitat list)
+          4. ia-media (borderless screenshot/chart + SVG)
+          5. ia-columns (2-column, 3-column, and 4-column hairline grids + vertical Q&A stack)
+          6. ia-demo (interactive matte-black bat spectrogram player)
+        </aside>
+      </section>
+
+      <!-- 2. ia-cover -->
+      <section class="dark ia-cover"
+               data-background-image="media/UNOQ-14-YV.jpeg"
+               data-background-size="cover"
+               data-background-position="center 40%"
+               data-background-opacity="0.48"
+               data-background-color="#111111">
+        <span class="demo-tag">section.dark.ia-cover</span>
+        <div class="ia-cover-inner">
+          <h1>Full-bleed cover slide<br>with clean lower-left type</h1>
+          <div class="meta">Optional quiet metadata line &bull; Author &bull; Affiliation &bull; URL</div>
+        </div>
+        <aside class="notes">
+          HTML SNIPPET (ia-cover):
+          &lt;section class="dark ia-cover"
+                   data-background-image="media/UNOQ-14-YV.jpeg"
+                   data-background-size="cover"
+                   data-background-opacity="0.48"
+                   data-background-color="#111111"&gt;
+            &lt;div class="ia-cover-inner"&gt;
+              &lt;h1&gt;Main cover headline&lt;/h1&gt;
+              &lt;div class="meta"&gt;Author — Affiliation&lt;/div&gt;
+            &lt;/div&gt;
+          &lt;/section&gt;
+        </aside>
+      </section>
+
+      <!-- 3. ia-statement (Light + Giant Figure) -->
+      <section class="ia-statement" data-background-color="#ffffff">
+        <span class="demo-tag">section.ia-statement + .big-num</span>
+        <div class="big-num">33 GB / day</div>
+        <h2>Single big figure on pure white.</h2>
+        <p>Optional one-line muted subtitle underneath.</p>
+        <aside class="notes">
+          HTML SNIPPET (ia-statement with big-num):
+          &lt;section class="ia-statement" data-background-color="#ffffff"&gt;
+            &lt;div class="big-num"&gt;33 GB / day&lt;/div&gt;
+            &lt;h2&gt;Single big figure on pure white.&lt;/h2&gt;
+            &lt;p&gt;Optional one-line muted subtitle.&lt;/p&gt;
+          &lt;/section&gt;
+        </aside>
+      </section>
+
+      <!-- 4. ia-statement (Dark + Accent Colours) -->
+      <section class="dark ia-statement" data-background-color="#111111">
+        <span class="demo-tag">section.dark.ia-statement</span>
+        <h1>High-impact dark statement.<br><span class="accent">Green accent.</span> <span class="bat">Bat accent.</span></h1>
+        <p>Use for turning points, core rules, and calls to action.</p>
+        <aside class="notes">
+          HTML SNIPPET (dark ia-statement):
+          &lt;section class="dark ia-statement" data-background-color="#111111"&gt;
+            &lt;h1&gt;Line one.&lt;br&gt;&lt;span class="accent"&gt;Line two.&lt;/span&gt;&lt;/h1&gt;
+            &lt;p&gt;Quiet supporting line.&lt;/p&gt;
+          &lt;/section&gt;
+        </aside>
+      </section>
+
+      <!-- 5. ia-split (Edge-to-Edge Photo) -->
+      <section class="ia-split" data-background-color="#ffffff">
+        <span class="demo-tag">section.ia-split (cover photo)</span>
+        <div class="ia-split-text">
+          <h2>50/50 split with<br>edge-to-edge photo.</h2>
+          <p>Text sits calmly on the left with generous margins while the photo fills the right half cleanly.</p>
+        </div>
+        <div class="ia-split-media">
+          <img src="media/UNOQ-21-YV.jpeg" alt="Example full-bleed right-hand photo">
+        </div>
+        <aside class="notes">
+          HTML SNIPPET (ia-split with cover photo):
+          &lt;section class="ia-split" data-background-color="#ffffff"&gt;
+            &lt;div class="ia-split-text"&gt;
+              &lt;h2&gt;Headline here.&lt;/h2&gt;
+              &lt;p&gt;One short supporting sentence.&lt;/p&gt;
+            &lt;/div&gt;
+            &lt;div class="ia-split-media"&gt;
+              &lt;img src="media/UNOQ-21-YV.jpeg" alt="..."&gt;
+            &lt;/div&gt;
+          &lt;/section&gt;
+        </aside>
+      </section>
+
+      <!-- 6. ia-split (Contained Map/Diagram + Legend List) -->
+      <section class="ia-split" data-background-color="#ffffff">
+        <span class="demo-tag">section.ia-split + .contain + .ia-habitat-list</span>
+        <div class="ia-split-text">
+          <h2>50/50 split with<br>contained map.</h2>
+          <p>Add <code>.contain</code> to <code>.ia-split-media</code> so maps and charts never crop.</p>
+          <div class="ia-habitat-list">
+            <div class="ia-habitat-row"><span class="ia-swatch" style="background:#3e8e56;"></span>Category A (swatches optional)</div>
+            <div class="ia-habitat-row"><span class="ia-swatch" style="background:#7a67a8;"></span>Category B</div>
+            <div class="ia-habitat-row"><span class="ia-swatch" style="background:#d97b38;"></span>Category C</div>
+          </div>
+        </div>
+        <div class="ia-split-media contain">
+          <img src="media/yeo-spatial-grid-map.png" alt="Example contained map in split layout">
+        </div>
+        <aside class="notes">
+          HTML SNIPPET (ia-split with contained visual):
+          &lt;section class="ia-split" data-background-color="#ffffff"&gt;
+            &lt;div class="ia-split-text"&gt;
+              &lt;h2&gt;Map headline.&lt;/h2&gt;
+              &lt;div class="ia-habitat-list"&gt;
+                &lt;div class="ia-habitat-row"&gt;&lt;span class="ia-swatch" style="background:#3e8e56;"&gt;&lt;/span&gt;Label&lt;/div&gt;
+              &lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div class="ia-split-media contain"&gt;
+              &lt;img src="media/yeo-spatial-grid-map.png" alt="..."&gt;
+            &lt;/div&gt;
+          &lt;/section&gt;
+        </aside>
+      </section>
+
+      <!-- 7. ia-split (Dark Variant) -->
+      <section class="dark ia-split" data-background-color="#111111">
+        <span class="demo-tag">section.dark.ia-split + .contain</span>
+        <div class="ia-split-text">
+          <h2>Dark 50/50 split.</h2>
+          <p>Ideal for spectrograms, dark screenshots, or nocturnal topics.</p>
+        </div>
+        <div class="ia-split-media contain">
+          <img src="media/20260601_030053.png" alt="Example dark split spectrogram">
+        </div>
+        <aside class="notes">
+          HTML SNIPPET (dark ia-split):
+          Add class="dark ia-split" and data-background-color="#111111".
+        </aside>
+      </section>
+
+      <!-- 8. ia-media -->
+      <section class="ia-media" data-background-color="#ffffff">
+        <span class="demo-tag">section.ia-media</span>
+        <h2>Full-frame media showcase with one short headline.</h2>
+        <div class="ia-media-frame">
+          <img src="media/01-dashboard-overview-timeline.png" alt="Example full-frame dashboard screenshot">
+        </div>
+        <aside class="notes">
+          HTML SNIPPET (ia-media):
+          &lt;section class="ia-media" data-background-color="#ffffff"&gt;
+            &lt;h2&gt;Short 4-7 word headline.&lt;/h2&gt;
+            &lt;div class="ia-media-frame"&gt;
+              &lt;img src="media/01-dashboard-overview-timeline.png" alt="..."&gt;
+            &lt;/div&gt;
+          &lt;/section&gt;
+          Works identically for high-res screenshots, charts, and inline &lt;svg&gt; diagrams.
+        </aside>
+      </section>
+
+      <!-- 9. ia-columns (2, 3, and 4 columns + vertical stack demo) -->
+      <section>
+        <!-- 9.0: 2 Columns -->
+        <section class="ia-columns" data-background-color="#ffffff">
+          <span class="demo-tag">section.ia-columns + .ia-cols-2 (press Down for 3 &amp; 4 cols)</span>
+          <h2>Two open hairline columns.</h2>
+          <div class="ia-cols-2">
+            <div class="ia-col featured">
+              <h3 class="accent">Featured column</h3>
+              <p>Add <code>.featured</code> for a clean green accent rule instead of grey. No cards, no boxes.</p>
+            </div>
+            <div class="ia-col">
+              <h3>Standard column</h3>
+              <p>Uses a quiet 2px hairline top rule to separate ideas while keeping open white space.</p>
+            </div>
+          </div>
+          <aside class="notes">
+            HTML SNIPPET (ia-columns with 2 columns + vertical stack):
+            Wrap child &lt;section&gt; elements inside a parent &lt;section&gt; to create vertical Q&A sub-slides (press Down Arrow now to preview .ia-cols-3 and .ia-cols-4).
+          </aside>
+        </section>
+
+        <!-- 9.1: 3 Columns -->
+        <section class="ia-columns" data-background-color="#ffffff">
+          <span class="demo-tag">section.ia-columns + .ia-cols-3 (vertical sub-slide)</span>
+          <h2>Three columns with big numbers.</h2>
+          <div class="ia-cols-3">
+            <div class="ia-col">
+              <div class="big-num" style="font-size:2.4em; margin-bottom:10px;">92%</div>
+              <p>First metric description.</p>
+            </div>
+            <div class="ia-col">
+              <div class="big-num" style="font-size:2.4em; margin-bottom:10px;">15</div>
+              <p>Second metric description.</p>
+            </div>
+            <div class="ia-col featured">
+              <div class="big-num accent" style="font-size:2.4em; margin-bottom:10px;">1 year</div>
+              <p>Highlighted third metric.</p>
+            </div>
+          </div>
+          <aside class="notes">
+            HTML SNIPPET (ia-cols-3):
+            Replace .ia-cols-2 with .ia-cols-3 for three evenly spaced columns.
+          </aside>
+        </section>
+
+        <!-- 9.2: 4 Columns -->
+        <section class="ia-columns" data-background-color="#ffffff">
+          <span class="demo-tag">section.ia-columns + .ia-cols-4 (vertical sub-slide)</span>
+          <h2>Four columns for frameworks or challenges.</h2>
+          <div class="ia-cols-4">
+            <div class="ia-col">
+              <h3>Column 1</h3>
+              <p>Short 3&ndash;6 word phrase.</p>
+            </div>
+            <div class="ia-col featured">
+              <h3 class="accent">Column 2</h3>
+              <p>Highlighted active item.</p>
+            </div>
+            <div class="ia-col">
+              <h3>Column 3</h3>
+              <p>Short 3&ndash;6 word phrase.</p>
+            </div>
+            <div class="ia-col">
+              <h3>Column 4</h3>
+              <p>Short 3&ndash;6 word phrase.</p>
+            </div>
+          </div>
+          <aside class="notes">
+            HTML SNIPPET (ia-cols-4):
+            Replace .ia-cols-2 with .ia-cols-4 for four evenly spaced columns.
+          </aside>
+        </section>
+      </section>
+
+      <!-- 10. ia-demo (Interactive Bat Player) -->
+      <section class="dark ia-demo" data-background-color="#111111">
+        <span class="demo-tag">section.dark.ia-demo</span>
+        <div class="ia-demo-header">
+          <h2>Interactive matte-black media demo.</h2>
+        </div>
+
+        <div class="bat-player-shell">
+          <div class="bat-controls-bar">
+            <div class="bat-btn-group">
+              <button id="bat-play-btn" class="bat-btn primary" type="button">Play Audio</button>
+              <button id="bat-reset-btn" class="bat-btn" type="button">Reset</button>
+              <select id="bat-clip-select" class="bat-select" aria-label="Select bat recording">
+                <option value="multi">Clip A: Multi-bat pass (25&ndash;65 kHz)</option>
+                <option value="rhythmic">Clip B: Rhythmic calls (20&ndash;35 kHz)</option>
+              </select>
+            </div>
+            <div class="bat-btn-group">
+              <button class="bat-btn" data-bat-speed="1.0" type="button">1.0x (Silent)</button>
+              <button class="bat-btn" data-bat-speed="0.25" type="button">0.25x</button>
+              <button class="bat-btn active" data-bat-speed="0.1" type="button">0.1x Audible</button>
+            </div>
+          </div>
+
+          <div id="bat-spec-stage" class="spectrogram-stage" title="Click anywhere on the spectrogram to seek">
+            <div class="spectrogram-inner">
+              <img id="bat-spec-img" src="media/20260601_030053.png" alt="Ultrasonic bat spectrogram with 20 kHz human hearing line">
+              <div id="bat-plot-overlay" class="spec-plot-overlay">
+                <div class="hearing-limit-line">
+                  <span class="hearing-limit-label">~20 kHz human hearing limit</span>
+                </div>
+                <div id="bat-playhead" class="spec-playhead"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bat-readout-bar">
+            <span id="bat-freq-readout">Speed: <span class="highlight-val">0.1x</span> | 45 kHz &rarr; <span class="highlight-val">Crisp audible (~4.5 kHz)</span></span>
+            <span id="bat-status-text">Click spectrogram to seek</span>
+            <span id="bat-time-readout">Clip: 0.00s / 3.00s (plays in 30s)</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          HTML SNIPPET (ia-demo):
+          Uses styles.css .ia-demo + bat-player.js for offline Web Audio API 10x time expansion with a synchronised playhead over the spectrogram.
+        </aside>
+      </section>
+
+    </div>
+    <img class="ucl-corner-logo"
+         src="media/UCL_Logo_S_2C_OW_RGB_Bartlett-Ctr-Adv-Spatial-Analysis.png"
+         alt="UCL Bartlett Centre for Advanced Spatial Analysis">
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/notes/notes.js"></script>
+  <script>
+    Reveal.initialize({
+      hash: true,
+      slideNumber: 'c/t',
+      width: 1280,
+      height: 720,
+      margin: 0,
+      minScale: 0.2,
+      maxScale: 2.0,
+      center: false,
+      transition: 'fade',
+      transitionSpeed: 'fast',
+      navigationMode: 'default',
+      viewDistance: 40,
+      plugins: [ RevealNotes ]
+    });
+
+    function syncCornerLogo(slide) {
+      var logo = document.querySelector('.ucl-corner-logo');
+      if (!logo || !slide) return;
+      logo.classList.toggle('on-dark', slide.classList.contains('dark'));
+    }
+    Reveal.on('ready', function (e) { syncCornerLogo(e.currentSlide); });
+    Reveal.on('slidechanged', function (e) { syncCornerLogo(e.currentSlide); });
+  </script>
+  <script src="bat-player.js"></script>
+</body>
+</html>

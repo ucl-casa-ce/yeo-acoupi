@@ -1,0 +1,7 @@
+{
+  "html.format.wrapLineLength": 0,
+  "html.format.contentUnformatted": "pre,code,textarea,aside,tr,td",
+  "[html]": {
+    "editor.formatOnSave": false
+  }
+}

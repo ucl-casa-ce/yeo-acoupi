@@ -1,0 +1,952 @@
+/* ==========================================================================
+   iA Presenter–Inspired Minimalist Template for Reveal.js
+   - Pure Swiss editorial restraint: white (#ffffff) & matte black (#111111)
+   - Zero cards, zero boxes, zero pills, zero drop shadows, zero eyebrows
+   - Generous negative space, edge-to-edge split visuals, quiet hairline rules
+   - Zero emojis
+   ========================================================================== */
+
+:root {
+  --bg-light: #ffffff;
+  --bg-dark: #111111;
+
+  --ink-dark: #111111;
+  --ink-muted: #6e6e73;
+  --ink-light: #f5f5f7;
+  --ink-light-muted: #98989d;
+
+  --accent: #1e7a3a;
+  --accent-dark-bg: #4cd97b;
+  --bat: #6b4ce6;
+  --bat-dark-bg: #a992ff;
+
+  --hairline: #e2e2e6;
+  --hairline-dark: rgba(255, 255, 255, 0.16);
+
+  --r-main-font: 'UCL Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  --r-heading-font: 'UCL Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  --r-code-font: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --r-background-color: var(--bg-light);
+  --r-main-color: var(--ink-dark);
+  --r-heading-color: var(--ink-dark);
+  --r-link-color: var(--accent);
+  --r-main-font-size: 32px;
+}
+
+.reveal {
+  font-family: var(--r-main-font);
+  color: var(--ink-dark);
+  -webkit-font-smoothing: antialiased;
+}
+
+.reveal .slides {
+  text-align: left;
+}
+
+/* Reveal.js vertical stack safety */
+.reveal .slides section.stack {
+  height: 100%;
+  padding: 0;
+}
+
+.reveal .slides section:not(.stack) {
+  height: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 64px 80px;
+}
+
+.reveal .slides section:not(.stack):not([hidden]) {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.reveal:not(.overview) .slides section[hidden],
+.reveal:not(.overview) .slides section[style*="display: none"] {
+  display: none !important;
+}
+
+.reveal.overview .slides section:not(.stack) {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.reveal.overview .ucl-corner-logo {
+  opacity: 0;
+}
+
+/* Dark theme slides */
+.reveal .slides section.dark {
+  color: var(--ink-light);
+}
+
+.reveal .slides section.dark h1,
+.reveal .slides section.dark h2,
+.reveal .slides section.dark h3 {
+  color: var(--ink-light);
+}
+
+.reveal .slides section.dark p {
+  color: var(--ink-light-muted);
+}
+
+/* ==========================================================================
+   Typography — calm, bold, effortlessly scannable
+   ========================================================================== */
+.reveal h1 {
+  font-family: var(--r-heading-font);
+  font-size: 4.3em;
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  margin: 0 0 22px 0;
+  text-transform: none;
+}
+
+.reveal h2 {
+  font-family: var(--r-heading-font);
+  font-size: 2.62em;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  margin: 0 0 18px 0;
+  text-transform: none;
+}
+
+.reveal h3 {
+  font-family: var(--r-heading-font);
+  font-size: 1.02em;
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  margin: 0 0 10px 0;
+  text-transform: none;
+}
+
+.reveal p {
+  font-size: 0.92em;
+  font-weight: 400;
+  line-height: 1.38;
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.reveal p.sub {
+  font-size: 0.72em;
+  line-height: 1.4;
+}
+
+.reveal .accent {
+  color: var(--accent);
+}
+
+.reveal .dark .accent {
+  color: var(--accent-dark-bg);
+}
+
+.reveal .bat {
+  color: var(--bat);
+}
+
+.reveal .dark .bat {
+  color: var(--bat-dark-bg);
+}
+
+/* Giant single figure */
+.big-num {
+  font-size: 4.8em;
+  font-weight: 700;
+  line-height: 0.96;
+  letter-spacing: -0.05em;
+  margin: 0 0 18px 0;
+  color: var(--ink-dark);
+}
+
+.dark .big-num {
+  color: var(--ink-light);
+}
+
+/* ==========================================================================
+   Layout 1: Full-Bleed Cover Photo (ia-cover)
+   ========================================================================== */
+.reveal .slides section.ia-cover:not(.stack) {
+  justify-content: flex-end;
+  padding: 64px 80px 124px 80px;
+}
+
+.reveal .slides section.ia-cover.ia-cover-top:not(.stack) {
+  justify-content: flex-start;
+  padding: 48px 80px 64px 80px;
+}
+
+.ia-cover-inner {
+  max-width: 900px;
+}
+
+.ia-cover.ia-cover-top .ia-cover-inner {
+  max-width: 1120px;
+}
+
+.ia-cover.ia-cover-top h1 {
+  margin-bottom: 14px;
+}
+
+.ia-cover .meta {
+  margin-top: 28px;
+  font-size: 0.76em;
+  color: rgba(245, 245, 247, 0.78);
+  letter-spacing: 0.01em;
+}
+
+.ia-cover.ia-cover-top .meta {
+  margin-top: 14px;
+}
+
+/* ==========================================================================
+   Layout 2: Pure Statement / Number (ia-statement)
+   ========================================================================== */
+.reveal .slides section.ia-statement:not(.stack) {
+  justify-content: center;
+  align-items: flex-start;
+  padding: 64px 96px;
+}
+
+.ia-statement h1,
+.ia-statement h2 {
+  max-width: 980px;
+}
+
+.ia-statement p {
+  max-width: 780px;
+  margin-top: 6px;
+}
+
+/* ==========================================================================
+   Layout 3: Signature iA Presenter 50/50 Edge-to-Edge Split (ia-split)
+   ========================================================================== */
+.reveal .slides section.ia-split:not(.stack) {
+  padding: 0;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.ia-split-text {
+  width: 46%;
+  box-sizing: border-box;
+  padding: 44px 56px 104px 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.ia-inline-fig {
+  width: 50%;
+  height: auto;
+  margin: 22px auto 6px auto !important;
+  max-width: 100% !important;
+  display: block;
+}
+
+.reveal blockquote.ia-quote {
+  width: 100%;
+  margin: 34px 0 0 0;
+  padding: 2px 0 2px 18px;
+  border-left: 2px solid var(--accent);
+  background: transparent;
+  box-shadow: none;
+  font-style: normal;
+  font-size: 0.68em;
+  line-height: 1.42;
+  color: var(--ink-muted);
+}
+
+.reveal .dark blockquote.ia-quote {
+  border-left-color: var(--accent-dark-bg);
+  color: rgba(245, 245, 247, 0.88);
+}
+
+.reveal .ia-quote-cite {
+  display: block;
+  margin-top: 10px;
+  font-family: var(--r-code-font);
+  font-size: 0.56em;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.reveal .dark .ia-quote-cite {
+  color: var(--ink-light-muted);
+}
+
+.reveal .ia-quote-cite a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ia-split-media {
+  width: 54%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f5f7;
+}
+
+.dark .ia-split-media {
+  background: #0a0a0c;
+}
+
+.ia-split-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  margin: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  display: block;
+}
+
+.ia-split-media.contain {
+  background: #ffffff;
+  padding: 28px 36px;
+  box-sizing: border-box;
+  flex-direction: column !important;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.dark .ia-split-media.contain {
+  background: #0a0a0c;
+}
+
+.ia-split-media.contain img {
+  width: 100%;
+  height: auto;
+  max-width: 100% !important;
+  max-height: calc(100% - 28px) !important;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.reveal .ia-media-credit {
+  display: block;
+  width: 100%;
+  text-align: center;
+  font-family: var(--r-code-font);
+  font-size: 0.30em !important;
+  line-height: 1.3;
+  color: var(--ink-muted);
+  margin: 4px 0 0 0 !important;
+}
+
+.ia-media-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Detail / Reference Vertical Sub-Slide (table on top, figure on bottom) */
+.reveal .slides section.ia-stack-detail:not(.stack) {
+  padding: 24px 56px 22px 56px;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.reveal .slides section.ia-stack-detail h2 {
+  font-weight: 700;
+  margin: 0 0 8px 0;
+}
+
+.ia-detail-top {
+  flex: 0 0 auto;
+}
+
+.ia-detail-bottom {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 180px;
+  box-sizing: border-box;
+}
+
+.ia-detail-bottom img {
+  max-height: calc(100% - 28px) !important;
+  max-width: 100% !important;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  margin: 0 !important;
+  display: block;
+}
+
+.ia-detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  line-height: 1.24;
+}
+
+.ia-detail-table th {
+  text-align: left;
+  font-family: var(--r-code-font);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  border-bottom: 1.5px solid var(--ink-dark);
+  padding: 3px 10px 5px 0;
+}
+
+.ia-detail-table td {
+  padding: 3.5px 10px 3.5px 0;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+  color: var(--ink-dark);
+}
+
+.ia-detail-table td:first-child {
+  width: 19%;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ia-detail-table td:nth-child(2) {
+  width: 19%;
+  font-family: var(--r-code-font);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ia-detail-table td:last-child {
+  color: #3a3a3f;
+  padding-right: 0;
+}
+
+.ia-detail-table tr.row-focus td {
+  background: #fdf2f2;
+}
+
+.st-high {
+  color: #b42318;
+}
+
+.st-inc {
+  color: #b5650c;
+}
+
+.st-safe {
+  color: var(--accent);
+}
+
+/* ==========================================================================
+   Layout 4: Pure Media / Screenshot Showcase (ia-media)
+   ========================================================================== */
+.reveal .slides section.ia-media:not(.stack) {
+  padding: 32px 56px 104px 56px;
+  justify-content: flex-start;
+}
+
+.ia-media h2 {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin: 0 0 22px 0;
+}
+
+.ia-media-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  overflow: hidden;
+}
+
+.ia-media-frame img {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: 0;
+  height: 100%;
+  object-fit: contain;
+  margin: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  display: block;
+}
+
+.ia-media-frame svg {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+
+/* ==========================================================================
+   Layout 5: Hairline Columns (ia-columns) — NO boxes, NO borders, pure grid
+   ========================================================================== */
+.reveal .slides section.ia-columns:not(.stack) {
+  justify-content: center;
+  padding: 64px 80px;
+}
+
+.ia-columns h2 {
+  margin-bottom: 44px;
+}
+
+.ia-cols-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 64px;
+}
+
+.ia-cols-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px;
+}
+
+.ia-cols-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 36px;
+}
+
+.ia-col {
+  border-top: 2px solid var(--hairline);
+  padding-top: 22px;
+}
+
+.dark .ia-col {
+  border-top-color: rgba(255, 255, 255, 0.32);
+}
+
+.ia-col.featured {
+  border-top: 3px solid var(--accent);
+}
+
+.dark .ia-col.featured {
+  border-top-color: var(--accent-dark-bg);
+}
+
+.ia-col h3 {
+  margin-bottom: 12px;
+}
+
+.ia-col p {
+  font-size: 0.72em;
+  line-height: 1.42;
+}
+
+.ia-columns.ia-cols-lg .ia-col h3 {
+  font-size: 1.55em;
+  margin-bottom: 16px;
+}
+
+.ia-columns.ia-cols-lg .ia-col p {
+  font-size: 1.12em;
+  line-height: 1.55;
+}
+
+.dark.ia-columns.ia-cols-lg .ia-col p {
+  color: rgba(245, 245, 247, 0.92);
+}
+
+.reveal p.ia-slide-ref {
+  position: absolute;
+  left: 80px;
+  right: 80px;
+  bottom: 88px;
+  margin: 0;
+  font-family: var(--r-code-font);
+  font-size: 0.42em;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.reveal .dark p.ia-slide-ref {
+  color: var(--ink-light-muted);
+}
+
+.reveal p.ia-slide-ref a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Boot-to-Broker Architecture Breakdown (Vertical Technical Sub-Slide) */
+.reveal .slides section.ia-pipeline:not(.stack) {
+  padding: 30px 52px 96px 56px;
+  justify-content: flex-start;
+}
+
+.ia-pipeline h2 {
+  margin-bottom: 18px;
+}
+
+.ia-pipe-layout {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 36px;
+  align-items: start;
+}
+
+.ia-pipe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px 26px;
+}
+
+.ia-pipe-step {
+  border-top: 2px solid var(--hairline);
+  padding-top: 10px;
+}
+
+.ia-pipe-step.edge {
+  border-top-color: var(--accent);
+}
+
+.ia-pipe-step.store {
+  border-top-color: var(--bat);
+}
+
+.ia-pipe-step.net {
+  border-top-color: var(--ink-dark);
+}
+
+.ia-pipe-step h3 {
+  font-size: 0.92em;
+  margin-bottom: 5px;
+}
+
+.ia-pipe-step p {
+  font-size: 0.76em;
+  line-height: 1.36;
+  color: var(--ink-muted);
+}
+
+.ia-pipe-step code {
+  font-family: var(--r-code-font);
+  font-size: 0.88em;
+  color: var(--ink-dark);
+}
+
+.ia-payload-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-left: 1px solid var(--hairline);
+  padding-left: 28px;
+}
+
+.ia-payload-heading {
+  font-family: var(--r-code-font);
+  font-size: 0.72em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-dark);
+  margin: 0;
+}
+
+.ia-payload-label {
+  font-family: var(--r-code-font);
+  font-size: 0.64em;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.reveal pre.ia-payload-code {
+  width: 100%;
+  margin: 0;
+  box-shadow: none;
+  font-family: var(--r-code-font);
+  font-size: 0.70em;
+  line-height: 1.38;
+  color: var(--ink-dark);
+  background: #f5f5f7;
+  padding: 9px 12px;
+  box-sizing: border-box;
+  border-left: 3px solid var(--accent);
+  white-space: pre;
+  overflow: hidden;
+}
+
+.reveal pre.ia-payload-code.hb {
+  border-left-color: var(--bat);
+}
+
+.reveal pre.ia-payload-code.dep {
+  border-left-color: #c27210;
+}
+
+/* Minimal habitat list (Slide 19) */
+.ia-habitat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.ia-habitat-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.74em;
+  font-weight: 500;
+  color: var(--ink-dark);
+}
+
+.ia-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Layout 6: Minimal Interactive Bat Spectrogram Demo (ia-demo)
+   ========================================================================== */
+.reveal .slides section.ia-demo:not(.stack) {
+  padding: 28px 56px 104px 56px;
+  justify-content: flex-start;
+}
+
+.ia-demo-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 16px;
+}
+
+.ia-demo-header h2 {
+  font-weight: 600;
+  margin: 0;
+}
+
+.bat-player-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+
+.bat-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline-dark);
+}
+
+.bat-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bat-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent;
+  color: var(--ink-light);
+  font-family: var(--r-code-font);
+  font-size: 0.44em;
+  font-weight: 500;
+  padding: 8px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.bat-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.bat-btn.primary {
+  background: var(--ink-light);
+  border-color: var(--ink-light);
+  color: #111111;
+  font-weight: 700;
+  min-width: 118px;
+}
+
+.bat-btn.primary:hover {
+  background: #ffffff;
+}
+
+.bat-btn.active {
+  background: var(--accent-dark-bg);
+  border-color: var(--accent-dark-bg);
+  color: #111111;
+  font-weight: 700;
+}
+
+.bat-select {
+  appearance: none;
+  background: #1c1c1e;
+  color: var(--ink-light);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-family: var(--r-code-font);
+  font-size: 0.42em;
+  padding: 8px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.spectrogram-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #050507;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: crosshair;
+}
+
+.spectrogram-inner {
+  position: relative;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 894 / 420;
+}
+
+.spectrogram-inner img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  margin: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.spec-plot-overlay {
+  position: absolute;
+  left: 6.94%;
+  right: 8.05%;
+  top: 4.29%;
+  bottom: 10.00%;
+  pointer-events: none;
+}
+
+.hearing-limit-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 15.6%;
+  border-top: 2px dashed rgba(76, 217, 123, 0.9);
+}
+
+.hearing-limit-label {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  background: rgba(17, 17, 17, 0.85);
+  color: var(--accent-dark-bg);
+  font-family: var(--r-code-font);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.spec-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0%;
+  width: 2.5px;
+  background: #ffe066;
+  box-shadow: 0 0 10px rgba(255, 224, 102, 0.9);
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.spec-playhead.visible {
+  opacity: 1;
+}
+
+.bat-readout-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-family: var(--r-code-font);
+  font-size: 0.42em;
+  color: var(--ink-light-muted);
+}
+
+.bat-readout-bar .highlight-val {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Persistent UCL CASA Corner Logo (Bottom-Left, auto-adapts Light vs Dark)
+   ========================================================================== */
+.ucl-corner-logo {
+  position: fixed;
+  left: 28px;
+  bottom: 18px;
+  height: 72px;
+  width: auto;
+  z-index: 30;
+  pointer-events: none;
+  user-select: none;
+  /* Source logo has white text + transparent portico cutout:
+     render crisp monochrome black on light slides, full 2-colour white+purple on dark slides */
+  filter: brightness(0);
+  opacity: 0.82;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.ucl-corner-logo.on-dark {
+  filter: none;
+  opacity: 0.92;
+}
+
+/* ==========================================================================
+   Whisper-Quiet Reveal.js Chrome (iA Presenter restraint)
+   ========================================================================== */
+.reveal .controls {
+  opacity: 0.22;
+  transition: opacity 0.2s ease;
+}
+
+.reveal .controls:hover {
+  opacity: 0.75;
+}
+
+.reveal .slide-number {
+  font-family: var(--r-code-font);
+  font-size: 12px;
+  background: transparent;
+  color: #8e8e93;
+  right: 20px;
+  bottom: 14px;
+}
+
+.reveal .progress {
+  height: 2px;
+  color: var(--accent);
+}
