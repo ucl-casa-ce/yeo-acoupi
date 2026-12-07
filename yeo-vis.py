@@ -12,6 +12,8 @@ from astral.sun import sun
 from datetime import datetime, timedelta
 import warnings
 from recording_explorer import render_recording_explorer
+from data_explorer import render_data_explorer
+import habitat_config
 
 warnings.simplefilter("ignore")
 
@@ -140,7 +142,6 @@ def is_deployed(dev_id, deployments_map):
 # --- CONFIGURATION & SECRETS ---
 st.set_page_config(
     page_title="Yeo Acoupi Bioacoustic Dashboard",
-    page_icon="🌿",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -541,7 +542,7 @@ known_devices = sorted(list(known_devices_set), key=natural_sort_key)
 st.sidebar.markdown("## Devices")
 page = st.sidebar.radio(
     "Select:",
-    ["Deployed Devices", "Test / Setup Devices", "Recording Explorer", "Info + Map"],
+    ["Deployed Devices", "Test / Setup Devices", "Recording Explorer", "Data Explorer", "Info + Map"],
     index=0
 )
 
@@ -554,26 +555,44 @@ else:
     active_devices = known_devices
 
 # --- SIDEBAR CONTROLS ---
-if page not in ["Info + Map", "Recording Explorer"]:
+if page not in ["Info + Map", "Recording Explorer", "Data Explorer"]:
     st.sidebar.markdown("## Dashboard Controls")
 
-    # 1. Device Selection Dropdown (Placed ABOVE Time Selector)
+    # 1. Habitat Filter (Deployed Devices view)
+    selected_habitat = "All Habitats"
+    if page == "Deployed Devices":
+        habitat_options = ["All Habitats"] + habitat_config.HABITAT_ORDER
+        current_hab = st.session_state.get("habitat_select_key", "All Habitats")
+        hab_idx = habitat_options.index(current_hab) if current_hab in habitat_options else 0
+        selected_habitat = st.sidebar.selectbox(
+            "Habitat Zone",
+            options=habitat_options,
+            index=hab_idx,
+            key="habitat_select_key",
+            help="Filter deployed devices to one of the 5 monitoring habitat zones.",
+        )
+
+    # 2. Device Selection Dropdown (Grouped alongside each other by Habitat / Site)
     device_display_options = {}
     display_to_id = {"All Devices": "All Devices"}
 
     for dev_id in active_devices:
-        if dev_id in deployments and deployments[dev_id]["name"]:
-            disp_name = f"{deployments[dev_id]['name']} ({dev_id})"
-        else:
-            disp_name = dev_id
+        base_name = deployments[dev_id]["name"] if (dev_id in deployments and deployments[dev_id]["name"]) else dev_id
+        if selected_habitat != "All Habitats" and habitat_config.get_habitat(base_name) != selected_habitat:
+            continue
+        hab_label = habitat_config.format_device_with_habitat(base_name)
+        disp_name = f"{hab_label} ({dev_id})" if base_name != dev_id else hab_label
         device_display_options[dev_id] = disp_name
         display_to_id[disp_name] = dev_id
 
-    # Sort active devices naturally by friendly display name (alphabetical + numerical)
-    sorted_display_names = sorted(
-        [device_display_options[d] for d in active_devices if d in device_display_options],
-        key=natural_sort_key
+    # Sort active devices by Habitat / Site (1 -> 15) so same-habitat nodes sit together
+    sorted_dev_ids = sorted(
+        device_display_options.keys(),
+        key=lambda d: habitat_config.habitat_sort_key(
+            deployments[d]["name"] if (d in deployments and deployments[d].get("name")) else d
+        ),
     )
+    sorted_display_names = [device_display_options[d] for d in sorted_dev_ids]
     device_options = ["All Devices"] + sorted_display_names
 
     # Retain previously selected display or default
@@ -621,7 +640,7 @@ if page not in ["Info + Map", "Recording Explorer"]:
     )
 
     # 4. Taxa / Category Filter
-    category_options = ["All Species (Birds & Bats)", "Birds Only 🐦", "Bats Only 🦇", "All Detections (incl. Other)"]
+    category_options = ["All Species (Birds & Bats)", "Birds Only", "Bats Only", "All Detections (incl. Other)"]
     current_cat_selection = st.session_state.get("category_filter_key", "All Species (Birds & Bats)")
     cat_idx = category_options.index(current_cat_selection) if current_cat_selection in category_options else 0
 
@@ -643,6 +662,7 @@ if page not in ["Info + Map", "Recording Explorer"]:
     st.sidebar.divider()
 else:
     # Fallback default values for variables to avoid UnboundLocalError when skipping controls
+    selected_habitat = "All Habitats"
     selected_device = "All Devices"
     selected_display = "All Devices"
     selected_time_val = "-7d"
@@ -688,7 +708,7 @@ def fetch_latest_heartbeat_times():
 
 hb_df = pd.DataFrame()
 latest_hb_all_df = pd.DataFrame()
-if page not in ["Info + Map", "Recording Explorer"]:
+if page not in ["Info + Map", "Recording Explorer", "Data Explorer"]:
     hb_df = fetch_heartbeat_data(selected_time_val)
     latest_hb_all_df = fetch_latest_heartbeat_times()
 
@@ -708,7 +728,7 @@ def resolve_device_id(row):
             return normalize_device_id(parts[1])
     return "unknown"
 
-if page not in ["Info + Map", "Recording Explorer"]:
+if page not in ["Info + Map", "Recording Explorer", "Data Explorer"]:
     if not hb_df.empty:
         hb_df["Device"] = hb_df.apply(resolve_device_id, axis=1)
         hb_df = hb_df[hb_df["Device"].isin(active_devices)]
@@ -761,36 +781,51 @@ if page not in ["Info + Map", "Recording Explorer"]:
         for _, r in latest_per_dev.iterrows():
             last_seen_by_friendly[r["Friendly"]] = r["_time"]
 
-    # Ensure all officially deployed devices are always listed on the Deployed Devices view
+    # Ensure all assigned deployed devices are listed on the Deployed Devices view
     if page == "Deployed Devices":
         for meta in DEPLOYED_METADATA.values():
             fname = meta.get("name")
             if fname and fname not in last_seen_by_friendly:
                 last_seen_by_friendly[fname] = None
+        for entry in habitat_config.SITE_ASSIGNMENTS:
+            if entry["unoq"] is not None:
+                cname = f"UNOQ-{entry['unoq']}-YV"
+                if cname not in last_seen_by_friendly:
+                    last_seen_by_friendly[cname] = None
 
     if last_seen_by_friendly:
-        sorted_fnames = sorted(last_seen_by_friendly.keys(), key=natural_sort_key)
+        sorted_fnames = sorted(last_seen_by_friendly.keys(), key=habitat_config.habitat_sort_key)
+        current_hab_header = None
         for friendly_name in sorted_fnames:
+            hab_name = habitat_config.get_habitat(friendly_name, default="Other / Test")
+            if page == "Deployed Devices" and selected_habitat != "All Habitats" and hab_name != selected_habitat:
+                continue
+            if page == "Deployed Devices" and hab_name != current_hab_header:
+                current_hab_header = hab_name
+                st.sidebar.markdown(f"**{hab_name}**")
+
             last_seen = last_seen_by_friendly[friendly_name]
             if last_seen is not None and pd.notna(last_seen):
                 diff_hours = (now_utc - last_seen).total_seconds() / 3600.0
                 if diff_hours <= 2:
-                    status_icon = "🟢"
+                    status_dot = "<span style='color:#16a34a;'>●</span>"
                     status_text = "Online"
                 elif diff_hours <= 12:
-                    status_icon = "🟡"
+                    status_dot = "<span style='color:#eab308;'>●</span>"
                     status_text = "Stale"
                 else:
-                    status_icon = "🔴"
+                    status_dot = "<span style='color:#dc2626;'>●</span>"
                     status_text = "Offline"
                 time_str = last_seen.strftime("%H:%M:%S (%a %d %b)")
             else:
-                status_icon = "🔴"
+                status_dot = "<span style='color:#dc2626;'>●</span>"
                 status_text = "Offline"
                 time_str = "No heartbeat recorded"
 
+            site_num = habitat_config.get_site_number(friendly_name)
+            site_prefix = f"S{site_num} · " if site_num is not None else ""
             st.sidebar.markdown(
-                f"**{status_icon} `{friendly_name}`**: {status_text}  \n<small>Last: {time_str}</small>",
+                f"{status_dot} {site_prefix}`{friendly_name}` — {status_text}  \n<small>Last: {time_str}</small>",
                 unsafe_allow_html=True
             )
             active_devices_count += 1
@@ -836,9 +871,13 @@ def render_sensor_map(loc_df, key_suffix=""):
         plot_df["Device Name"] = plot_df["Name"]
     if "Device ID / MAC" not in plot_df.columns and "Device ID" in plot_df.columns:
         plot_df["Device ID / MAC"] = plot_df["Device ID"]
+    if "Habitat" not in plot_df.columns:
+        plot_df["Habitat"] = plot_df["Device Name"].apply(lambda n: habitat_config.get_habitat(n, default="Unassigned"))
+    if "Site" not in plot_df.columns:
+        plot_df["Site"] = plot_df["Device Name"].apply(lambda n: habitat_config.get_site_number(n) or "")
 
     # Convert to JSON for JS consumption
-    markers_json = plot_df[["Device Name", "Device ID / MAC", "latitude", "longitude"]].to_json(orient="records")
+    markers_json = plot_df[["Device Name", "Device ID / MAC", "Habitat", "Site", "latitude", "longitude"]].to_json(orient="records")
 
     # Generate Leaflet HTML
     leaflet_html = f"""
@@ -911,7 +950,9 @@ def render_sensor_map(loc_df, key_suffix=""):
                 var lon = m.longitude;
                 if (lat !== null && lon !== null) {{
                     var marker = L.marker([lat, lon]).addTo(map);
-                    var popupContent = "<b>" + m["Device Name"] + "</b><br>ID: " + m["Device ID / MAC"];
+                    var siteStr = m["Site"] ? ("Site " + m["Site"] + " · ") : "";
+                    var habStr = m["Habitat"] ? ("<br>Habitat: <b>" + m["Habitat"] + "</b>") : "";
+                    var popupContent = "<b>" + siteStr + m["Device Name"] + "</b>" + habStr + "<br>ID: " + m["Device ID / MAC"];
                     marker.bindPopup(popupContent);
                     bounds.push([lat, lon]);
                 }}
@@ -942,12 +983,24 @@ def render_sensor_map(loc_df, key_suffix=""):
     st.components.v1.html(leaflet_html, height=500)
 
 raw_df = pd.DataFrame()
-if page not in ["Info + Map", "Recording Explorer"]:
+if page not in ["Info + Map", "Recording Explorer", "Data Explorer"]:
     raw_df = fetch_detection_data(selected_time_val)
 
 # --- ROUTE PAGE CONTENT ---
 if page == "Recording Explorer":
     render_recording_explorer(deployments)
+    st.stop()
+
+if page == "Data Explorer":
+    render_data_explorer(
+        query_api=query_api,
+        bucket=BUCKET,
+        deployments=deployments,
+        normalize_device_id=normalize_device_id,
+        is_deployed=is_deployed,
+        resolve_species=resolve_species,
+        natural_sort_key=natural_sort_key,
+    )
     st.stop()
 
 # --- HEADER TITLE ---
@@ -963,45 +1016,85 @@ if page == "Info + Map":
     * **Test / Setup Devices**: Protoype or temporary nodes undergoing testing, calibration, or setup before field installation.
     """)
 
-    # Generate Map and List of Deployed Devices
+    # Generate Map and List of Deployed Devices grouped by Habitat
     loc_data = []
+    loc_by_name = {}
     for dev_id, info in deployments.items():
         if is_deployed(dev_id, deployments):
             if info["latitude"] is not None and info["longitude"] is not None:
-                loc_data.append({
+                hab = habitat_config.get_habitat(info["name"], default="Unassigned")
+                site_num = habitat_config.get_site_number(info["name"])
+                rec = {
+                    "Site": site_num,
                     "Device Name": info["name"],
+                    "Habitat": hab,
                     "Device ID / MAC": dev_id,
                     "latitude": info["latitude"],
                     "longitude": info["longitude"],
-                    "Firmware Version": info["version"] or "Unknown"
-                })
+                    "Firmware Version": info["version"] or "Unknown",
+                }
+                loc_data.append(rec)
+                loc_by_name[info["name"]] = rec
 
     if loc_data:
-        loc_data.sort(key=lambda x: natural_sort_key(x["Device Name"]))
+        loc_data.sort(key=lambda x: habitat_config.habitat_sort_key(x["Device Name"]))
         st.markdown("### Deployed Device Locations")
         loc_df = pd.DataFrame(loc_data)
         render_sensor_map(loc_df, key_suffix="info_map")
 
-        st.markdown("### Deployed Nodes Details")
+    # 15-Site / 5-Habitat Deployment Overview Table
+    st.markdown("### 15-Site Habitat Deployment Plan")
+    plan_rows = []
+    for entry in habitat_config.SITE_ASSIGNMENTS:
+        unoq_num = entry["unoq"]
+        dev_name = f"UNOQ-{unoq_num}-YV" if unoq_num is not None else "Pending deployment"
+        has_meta = dev_name in loc_by_name
+        plan_rows.append({
+            "Site": entry["site"],
+            "UNOQ": str(unoq_num) if unoq_num is not None else "TBD",
+            "Device Node": dev_name,
+            "Habitat": entry["habitat"],
+            "Status": "Deployed" if (unoq_num is not None and has_meta) else ("Assigned" if unoq_num is not None else "Planned"),
+        })
+    st.dataframe(pd.DataFrame(plan_rows), use_container_width=True, hide_index=True)
+
+    # Deployed Nodes Details grouped side-by-side (3 cards per Habitat zone)
+    st.markdown("### Deployed Nodes by Habitat Zone")
+    for habitat in habitat_config.HABITAT_ORDER:
+        hab_sites = [s for s in habitat_config.SITE_ASSIGNMENTS if s["habitat"] == habitat]
+        st.markdown(f"#### {habitat}")
         cols = st.columns(3)
-        for idx, row in loc_df.iterrows():
-            col_idx = idx % 3
+        for col_idx, site_entry in enumerate(hab_sites):
             with cols[col_idx]:
-                st.markdown(f"#### {row['Device Name']}")
-                
-                # Try finding the image in data/assets/img/
-                img_filename = f"{row['Device Name']}.jpeg"
-                img_path = os.path.join(os.path.dirname(__file__), "data", "assets", "img", img_filename)
-                
-                if os.path.exists(img_path):
-                    st.image(img_path, width="stretch")
-                else:
-                    st.caption("*(No deployment image available)*")
-                
-                maps_url = f"https://www.google.com/maps/search/?api=1&query={row['latitude']},{row['longitude']}"
-                st.markdown(f"**MAC Address:** `{row['Device ID / MAC']}`  \n**Firmware:** `{row['Firmware Version']}`  \n**Coordinates:** [{row['latitude']:.5f}, {row['longitude']:.5f}]({maps_url})")
-    else:
-        st.info("No deployed device locations found in InfluxDB metadata.")
+                unoq_num = site_entry["unoq"]
+                site_no = site_entry["site"]
+                if unoq_num is None:
+                    with st.container(border=True):
+                        st.markdown(f"**Site {site_no} · Pending UNOQ**")
+                        st.caption(f"Habitat: **{habitat}**  \n*(Node not yet deployed)*")
+                    continue
+
+                dev_name = f"UNOQ-{unoq_num}-YV"
+                row = loc_by_name.get(dev_name)
+                with st.container(border=True):
+                    st.markdown(f"**Site {site_no} · {dev_name}**")
+                    img_filename = f"{dev_name}.jpeg"
+                    img_path = os.path.join(os.path.dirname(__file__), "data", "assets", "img", img_filename)
+                    if os.path.exists(img_path):
+                        st.image(img_path, width="stretch")
+                    else:
+                        st.caption("*(No deployment image available)*")
+
+                    if row:
+                        maps_url = f"https://www.google.com/maps/search/?api=1&query={row['latitude']},{row['longitude']}"
+                        st.markdown(
+                            f"**Habitat:** {habitat}  \n"
+                            f"**MAC Address:** `{row['Device ID / MAC']}`  \n"
+                            f"**Firmware:** `{row['Firmware Version']}`  \n"
+                            f"**Coordinates:** [{row['latitude']:.5f}, {row['longitude']:.5f}]({maps_url})"
+                        )
+                    else:
+                        st.markdown(f"**Habitat:** {habitat}  \n*(Awaiting InfluxDB deployment metadata)*")
 
     st.divider()
     st.caption("Page developed by UCL in collaboration with Yeo Valley.  \nAny errors or issues with this page please contact Duncan Wilson (d.j.wilson@ucl.ac.uk)")
@@ -1027,11 +1120,20 @@ if not raw_df.empty:
 
     df = df.dropna(subset=["Time"])
 
-    # 2. Extract Device
+    # 2. Extract Device & Habitat
     df["Device"] = df.apply(resolve_device_id, axis=1)
     df = df[df["Device"].isin(active_devices)]
-    df["Device_Friendly"] = df["Device"].apply(
-        lambda d: f"{deployments[d]['name']} ({d})" if d in deployments and deployments[d]["name"] else d
+    df["Device_Name"] = df["Device"].apply(
+        lambda d: deployments[d]["name"] if d in deployments and deployments[d]["name"] else d
+    )
+    df["Habitat"] = df["Device_Name"].apply(lambda n: habitat_config.get_habitat(n, default="Unassigned"))
+    df["Device_Friendly"] = df.apply(
+        lambda r: (
+            f"{habitat_config.format_device_with_habitat(r['Device_Name'])} ({r['Device']})"
+            if r["Device_Name"] != r["Device"]
+            else habitat_config.format_device_with_habitat(r["Device_Name"])
+        ),
+        axis=1,
     )
 
     # 3. Extract Confidence Score
@@ -1058,7 +1160,10 @@ if not raw_df.empty:
     if not df.empty:
         has_raw_data = True
 
-# 5. Apply Device Filter
+# 5. Apply Habitat & Device Filters
+if has_raw_data and selected_habitat != "All Habitats":
+    df = df[df["Habitat"] == selected_habitat]
+
 if has_raw_data and selected_device != "All Devices":
     match_mask = (df["Device"] == selected_device)
     if "device_id" in df.columns:
@@ -1071,9 +1176,9 @@ if has_raw_data and selected_device != "All Devices":
 
 # 6. Apply Taxa Filter
 if has_raw_data:
-    if category_filter == "Birds Only 🐦":
+    if category_filter == "Birds Only":
         df = df[df["Category"] == "Bird"]
-    elif category_filter == "Bats Only 🦇":
+    elif category_filter == "Bats Only":
         df = df[df["Category"] == "Bat"]
     elif category_filter == "All Species (Birds & Bats)":
         df = df[df["Category"].isin(["Bird", "Bat"])]
@@ -1110,7 +1215,7 @@ if not has_raw_data:
     st.warning(f"No acoustic detection data found for the selected time range ({selected_time_label}).")
 elif high_conf_df.empty:
     st.info(
-        f"ℹ️ No detections match the current selection: **{selected_display}** | **{category_filter}** | Confidence ≥ **{confidence_threshold:.2f}**. "
+        f"No detections match the current selection: **{selected_display}** | **{category_filter}** | Confidence ≥ **{confidence_threshold:.2f}**. "
         "Try lowering the confidence threshold or selecting 'All Devices' / 'All Species'."
     )
 else:
@@ -1139,6 +1244,7 @@ else:
             "Scientific_Name": True,
             "Confidence": ":.2f",
             "Device_Friendly": True,
+            "Habitat": True,
             "Category": True
         },
         labels={"Device_Friendly": "Device"},
@@ -1277,17 +1383,18 @@ with tab_recent:
     st.subheader("Latest Recorded Detections")
     if not high_conf_df.empty:
         recent = high_conf_df.sort_values("Time", ascending=False).head(50)[
-            ["Time", "Device_Friendly", "Common_Name", "Scientific_Name", "Category", "Confidence"]
+            ["Time", "Device_Name", "Habitat", "Common_Name", "Scientific_Name", "Category", "Confidence"]
         ].copy()
         
         recent["Formatted_Time"] = recent["Time"].dt.strftime("%Y-%m-%d %H:%M:%S")
-        recent_display = recent[["Formatted_Time", "Device_Friendly", "Common_Name", "Scientific_Name", "Category", "Confidence"]]
+        recent_display = recent[["Formatted_Time", "Device_Name", "Habitat", "Common_Name", "Scientific_Name", "Category", "Confidence"]]
         
         st.dataframe(
             recent_display,
             column_config={
                 "Formatted_Time": st.column_config.TextColumn("Timestamp (UTC)"),
-                "Device_Friendly": st.column_config.TextColumn("Device Node"),
+                "Device_Name": st.column_config.TextColumn("Device Node"),
+                "Habitat": st.column_config.TextColumn("Habitat"),
                 "Common_Name": st.column_config.TextColumn("Common Name"),
                 "Scientific_Name": st.column_config.TextColumn("Scientific Name"),
                 "Category": st.column_config.TextColumn("Category"),
@@ -1393,8 +1500,8 @@ with tab_heatmap:
     st.subheader("Device Operational Activity Heatmaps (24h Diurnal Grid)")
     st.markdown("""
     This view maps hourly reporting activity across each calendar day to reveal operational patterns (e.g. duty cycles, battery/solar schedules, or cellular transmission windows).
-    * 🟢 **Green (Online / Reporting)**: The device successfully transmitted at least one telemetry or detection payload in that UTC hour.
-    * 🔴 **Red (Offline / Silent)**: No transmissions recorded during that elapsed hour.
+    * **Green (Online / Reporting)**: The device successfully transmitted at least one telemetry or detection payload in that UTC hour.
+    * **Red (Offline / Silent)**: No transmissions recorded during that elapsed hour.
     """)
 
     # Consolidate all activity events (Full Heartbeats + All Raw Detections)
@@ -1433,20 +1540,32 @@ with tab_heatmap:
     date_labels = [d.strftime("%a %d %b") for d in date_list]
     hour_labels = [f"{h:02d}:00" for h in range(24)]
 
-    # Determine list of devices to render
+    # Determine list of devices to render (grouped alongside each other by Habitat / Site)
     if selected_device != "All Devices":
         devices_to_render = [selected_device]
     else:
+        filtered_active = [
+            d for d in active_devices
+            if selected_habitat == "All Habitats"
+            or habitat_config.get_habitat(deployments[d]["name"] if d in deployments and deployments[d].get("name") else d) == selected_habitat
+        ]
         devices_to_render = sorted(
-            active_devices,
-            key=lambda d: natural_sort_key(deployments[d]["name"] if d in deployments and deployments[d].get("name") else d)
+            filtered_active,
+            key=lambda d: habitat_config.habitat_sort_key(deployments[d]["name"] if d in deployments and deployments[d].get("name") else d)
         )
 
     if not devices_to_render:
         st.info("No active devices found in the current view.")
     else:
         if len(devices_to_render) > 1:
-            disp_names_map = {d: f"{deployments[d]['name']} ({d})" if d in deployments and deployments[d].get("name") else d for d in devices_to_render}
+            disp_names_map = {
+                d: (
+                    f"{habitat_config.format_device_with_habitat(deployments[d]['name'])} ({d})"
+                    if d in deployments and deployments[d].get("name")
+                    else d
+                )
+                for d in devices_to_render
+            }
             hm_mode = st.radio(
                 "Heatmap Display Mode:",
                 ["Show All Active Devices", "Select Specific Device"],
@@ -1466,6 +1585,7 @@ with tab_heatmap:
 
         for idx_dev, dev_id in enumerate(devices_to_render):
             friendly_name = deployments[dev_id]["name"] if dev_id in deployments and deployments[dev_id].get("name") else dev_id
+            site_info = habitat_config.get_site_info(friendly_name)
 
             dev_act = combined_act[combined_act["Device"] == dev_id]
             if not dev_act.empty:
@@ -1496,10 +1616,10 @@ with tab_heatmap:
                         if msg_count > 0:
                             online_hours += 1
                             z_row.append(1)
-                            text_row.append(f"🟢 <b>Online</b><br>{d.strftime('%a %d %b %Y')} @ {h:02d}:00 UTC<br>{msg_count} payload(s) received")
+                            text_row.append(f"<b>Online</b><br>{d.strftime('%a %d %b %Y')} @ {h:02d}:00 UTC<br>{msg_count} payload(s) received")
                         else:
                             z_row.append(0)
-                            text_row.append(f"🔴 <b>Offline</b><br>{d.strftime('%a %d %b %Y')} @ {h:02d}:00 UTC<br>No transmissions received")
+                            text_row.append(f"<b>Offline</b><br>{d.strftime('%a %d %b %Y')} @ {h:02d}:00 UTC<br>No transmissions received")
                 z_matrix.append(z_row)
                 text_matrix.append(text_row)
 
@@ -1508,6 +1628,10 @@ with tab_heatmap:
 
             col_info, col_hm = st.columns([1.3, 4.7], vertical_alignment="center")
             with col_info:
+                hab_sub_html = (
+                    f"<div style='font-size: 0.78rem; color: #334155; font-weight: 500;'>Site {site_info['site']} · {site_info['habitat']}</div>"
+                    if site_info else ""
+                )
                 sub_id_html = (
                     f"<div style='font-size: 0.75rem; color: #64748b; font-family: monospace;'>{dev_id}</div>"
                     if friendly_name != dev_id else ""
@@ -1515,6 +1639,7 @@ with tab_heatmap:
                 st.markdown(
                     f"<div style='line-height: 1.35;'>"
                     f"  <div style='font-size: 0.98rem; font-weight: 700;'>{friendly_name}</div>"
+                    f"  {hab_sub_html}"
                     f"  {sub_id_html}"
                     f"  <div style='margin-top: 6px; font-size: 1.15rem; font-weight: 700; color: {uptime_color};'>{uptime_pct:.1f}% <span style='font-size: 0.78rem; font-weight: 500; color: #475569;'>uptime</span></div>"
                     f"  <div style='font-size: 0.78rem; color: #475569;'>{online_hours} / {elapsed_hours} active hrs ({num_days}d)</div>"
@@ -1588,7 +1713,7 @@ with tab_map:
                     "longitude": info["longitude"]
                 })
     if loc_data:
-        loc_data.sort(key=lambda x: natural_sort_key(x["Name"]))
+        loc_data.sort(key=lambda x: habitat_config.habitat_sort_key(x["Name"]))
         loc_df = pd.DataFrame(loc_data)
         render_sensor_map(loc_df, key_suffix="tab_map")
     else:

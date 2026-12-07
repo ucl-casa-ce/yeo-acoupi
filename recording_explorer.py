@@ -13,6 +13,7 @@ import streamlit as st
 import s3_service
 import metadata_correlator
 import spectrogram_service
+import habitat_config
 
 
 @st.dialog("Full Spectrogram", width="large")
@@ -21,7 +22,7 @@ def _show_spectrogram_dialog(title: str, png_bytes: bytes, download_filename: st
     st.markdown(f"**{title}**")
     st.image(png_bytes, caption=caption, width="stretch")
     st.download_button(
-        "⬇️ Download Full PNG",
+        "Download Full PNG",
         data=png_bytes,
         file_name=download_filename,
         mime="image/png",
@@ -121,7 +122,6 @@ def _render_recording_card(
             if show_date_in_header
             else item["time_display"]
         )
-        time_icon = "📅" if show_date_in_header else "⏱️"
 
         if item["matched"]:
             conf = item.get("confidence") or 0.0
@@ -138,7 +138,7 @@ def _render_recording_card(
 
             st.markdown(
                 f"<div style='display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;'>"
-                f"  <span style='font-size: 0.9rem; font-weight: 600;'>{time_icon} {time_label}</span>"
+                f"  <span style='font-size: 0.9rem; font-weight: 600;'>{time_label}</span>"
                 f"  <span style='background: {badge_color}22; color: {badge_color}; border: 1px solid {badge_color}; border-radius: 12px; padding: 2px 8px; font-size: 0.75rem; font-weight: 600;'>{conf_pct} · {conf_label}</span>"
                 f"</div>",
                 unsafe_allow_html=True,
@@ -146,7 +146,7 @@ def _render_recording_card(
         else:
             st.markdown(
                 f"<div style='display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;'>"
-                f"  <span style='font-size: 0.9rem; font-weight: 600;'>{time_icon} {time_label}</span>"
+                f"  <span style='font-size: 0.9rem; font-weight: 600;'>{time_label}</span>"
                 f"  <span style='background: #64748b22; color: #64748b; border: 1px solid #64748b; border-radius: 12px; padding: 2px 8px; font-size: 0.75rem;'>No Influx Record</span>"
                 f"</div>",
                 unsafe_allow_html=True,
@@ -167,12 +167,11 @@ def _render_recording_card(
 
         # 3. Species Classification Pill with Species Group Tag
         if item["matched"]:
-            taxa_icon = "🦇" if item.get("category") == "Bat" else "🐦"
             sp_group = item.get("species_group", "")
             st.markdown(
                 f"<div style='background: #f8fafc; dark:background: #1e293b; padding: 8px; border-radius: 8px; margin-bottom: 8px;'>"
                 f"  <div style='display: flex; justify-content: space-between; align-items: baseline;'>"
-                f"    <span style='font-size: 1.02rem; font-weight: bold;'>{taxa_icon} {item['common_name']}</span>"
+                f"    <span style='font-size: 1.02rem; font-weight: bold;'>{item['common_name']}</span>"
                 f"    <span style='font-size: 0.72rem; color: #64748b; background: #e2e8f0; border-radius: 4px; padding: 1px 5px;'>{sp_group}</span>"
                 f"  </div>"
                 f"  <div style='font-size: 0.8rem; color: #64748b; font-style: italic; margin-top: 2px;'>{item['scientific_name']}</div>"
@@ -208,7 +207,7 @@ def _render_recording_card(
                     st.error(f"Audio load failed: {e}")
             else:
                 if st.button(
-                    f"▶ Play Bat Audio ({speed_float}x)",
+                    f"Play Bat Audio ({speed_float}x)",
                     key=f"play_bat_{card_key_suffix}",
                     use_container_width=True,
                 ):
@@ -223,14 +222,14 @@ def _render_recording_card(
             png_filename = f"{item.get('stem') or item['filename'].rsplit('.', 1)[0]}.png"
             col_link1, col_link2, col_link3 = st.columns([1.15, 0.95, 0.95])
             with col_link1:
-                st.markdown(f"[📥 WAV File]({audio_url})")
+                st.markdown(f"[WAV File]({audio_url})")
             with col_link2:
-                if st.button("🔍 Zoom", key=f"zoom_{card_key_suffix}", use_container_width=True):
+                if st.button("Zoom", key=f"zoom_{card_key_suffix}", use_container_width=True):
                     dlg_title = f"{item['common_name']} · {time_label}" if item["matched"] else time_label
                     _show_spectrogram_dialog(dlg_title, png_bytes, png_filename, item["filename"])
             with col_link3:
                 st.download_button(
-                    "⬇️ PNG",
+                    "PNG",
                     data=png_bytes,
                     file_name=png_filename,
                     mime="image/png",
@@ -238,7 +237,7 @@ def _render_recording_card(
                     use_container_width=True,
                 )
         else:
-            st.markdown(f"[📥 WAV File]({audio_url})")
+            st.markdown(f"[WAV File]({audio_url})")
 
 
 def _render_cards_grid(
@@ -288,11 +287,18 @@ def render_recording_explorer(deployments=None):
         st.warning("No recording folders detected in the S3 bucket.")
         return
 
-    # Build friendly device names for display
+    # Build friendly device names with Habitat, grouped alongside each other by Habitat/Site
+    sorted_folders = sorted(
+        available_s3_folders,
+        key=lambda f: habitat_config.habitat_sort_key(
+            s3_service.get_friendly_device_name(f, deployments=deployments)
+        ),
+    )
     device_options = {}
-    for folder in available_s3_folders:
+    for folder in sorted_folders:
         friendly = s3_service.get_friendly_device_name(folder, deployments=deployments)
-        disp = f"{friendly} ({folder})" if friendly != folder else folder
+        hab_label = habitat_config.format_device_with_habitat(friendly)
+        disp = f"{hab_label} ({folder})" if friendly != folder else hab_label
         device_options[disp] = folder
 
     selected_disp = st.sidebar.selectbox(
@@ -306,7 +312,7 @@ def render_recording_explorer(deployments=None):
     # 2. Taxa Category Selection
     taxa_option = st.sidebar.radio(
         "Taxa Category:",
-        options=["🦇 Bats (BatDetect2)", "🐦 Birds (BirdNET)"],
+        options=["Bats (BatDetect2)", "Birds (BirdNET)"],
         index=0,
         help="Switch between ultrasonic bat recordings and acoustic bird recordings.",
     )
@@ -316,7 +322,7 @@ def render_recording_explorer(deployments=None):
     # 3. Browse Mode: By Date vs By Species Type (All Dates)
     browse_mode = st.sidebar.radio(
         "Browse Recordings By:",
-        options=["📅 By Date", "🧬 By Species Type (All Dates)"],
+        options=["By Date", "By Species Type (All Dates)"],
         index=0,
         help="Inspect a single recording day, or browse all dates on this device grouped by species type.",
     )
@@ -481,12 +487,12 @@ def render_recording_explorer(deployments=None):
 
     # 5. Sort By Option
     sort_options = [
-        "🕒 Time: Latest First (Newest → Oldest)" if is_species_mode else "🕒 Time: Earliest First (00:00 → 23:59)",
-        "🕒 Time: Earliest First (Oldest → Newest)" if is_species_mode else "🕒 Time: Latest First (23:59 → 00:00)",
-        "🎯 Confidence: Highest First (100% → 0%)",
-        "🎯 Confidence: Lowest First (0% → 100%)",
-        "🔤 Species Name: A → Z",
-        "🔤 Species Name: Z → A",
+        "Time: Latest First (Newest → Oldest)" if is_species_mode else "Time: Earliest First (00:00 → 23:59)",
+        "Time: Earliest First (Oldest → Newest)" if is_species_mode else "Time: Latest First (23:59 → 00:00)",
+        "Confidence: Highest First (100% → 0%)",
+        "Confidence: Lowest First (0% → 100%)",
+        "Species Name: A → Z",
+        "Species Name: Z → A",
     ]
     sort_option = st.sidebar.selectbox(
         "Sort Within Group By:" if is_species_mode else "Sort Recordings By:",
