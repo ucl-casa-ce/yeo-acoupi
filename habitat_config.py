@@ -24,23 +24,23 @@ HABITAT_COLORS: Dict[str, str] = {
     "Arable": "#d97706",
 }
 
-# Full 15-site plan (3 sites per habitat; unoq=None indicates pending deployment)
+# Full 15-site plan (3 sites per habitat; all 15 nodes deployed)
 SITE_ASSIGNMENTS: List[Dict] = [
-    {"site": 1,  "unoq": 31,   "habitat": "Dairy pasture"},
-    {"site": 2,  "unoq": 17,   "habitat": "Dairy pasture"},
-    {"site": 3,  "unoq": 19,   "habitat": "Dairy pasture"},
-    {"site": 4,  "unoq": 18,   "habitat": "Permanent pasture"},
-    {"site": 5,  "unoq": 14,   "habitat": "Permanent pasture"},
-    {"site": 6,  "unoq": None, "habitat": "Permanent pasture"},
-    {"site": 7,  "unoq": 30,   "habitat": "Wood pasture"},
-    {"site": 8,  "unoq": 22,   "habitat": "Wood pasture"},
-    {"site": 9,  "unoq": 29,   "habitat": "Wood pasture"},
-    {"site": 10, "unoq": 20,   "habitat": "Ancient woodland"},
-    {"site": 11, "unoq": None, "habitat": "Ancient woodland"},
-    {"site": 12, "unoq": None, "habitat": "Ancient woodland"},
-    {"site": 13, "unoq": 15,   "habitat": "Arable"},
-    {"site": 14, "unoq": 21,   "habitat": "Arable"},
-    {"site": 15, "unoq": 24,   "habitat": "Arable"},
+    {"site": 1,  "unoq": 31, "habitat": "Dairy pasture"},
+    {"site": 2,  "unoq": 17, "habitat": "Dairy pasture"},
+    {"site": 3,  "unoq": 19, "habitat": "Dairy pasture"},
+    {"site": 4,  "unoq": 18, "habitat": "Permanent pasture"},
+    {"site": 5,  "unoq": 14, "habitat": "Permanent pasture"},
+    {"site": 6,  "unoq": 25, "habitat": "Permanent pasture"},
+    {"site": 7,  "unoq": 30, "habitat": "Wood pasture"},
+    {"site": 8,  "unoq": 22, "habitat": "Wood pasture"},
+    {"site": 9,  "unoq": 29, "habitat": "Wood pasture"},
+    {"site": 10, "unoq": 20, "habitat": "Ancient woodland"},
+    {"site": 11, "unoq": 23, "habitat": "Ancient woodland"},
+    {"site": 12, "unoq": 13, "habitat": "Ancient woodland"},
+    {"site": 13, "unoq": 15, "habitat": "Arable"},
+    {"site": 14, "unoq": 21, "habitat": "Arable"},
+    {"site": 15, "unoq": 24, "habitat": "Arable"},
 ]
 
 # Legacy UNOQ numbering aliases -> current deployed UNOQ number
