@@ -1,5 +1,9 @@
+import json
 import os
 import re
+import threading
+import time
+import uuid
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -9,7 +13,7 @@ import pydeck as pdk
 from influxdb_client import InfluxDBClient
 from astral import LocationInfo
 from astral.sun import sun
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import warnings
 from recording_explorer import render_recording_explorer
 from data_explorer import render_data_explorer
@@ -917,22 +921,6 @@ def render_sensor_map(loc_df, key_suffix=""):
                 padding: 0;
             }}
         </style>
-        <!-- Matomo -->
-        <script>
-            var _paq = window._paq = window._paq || [];
-            /* tracker methods like "setCustomDimension" should be called before "trackPageView" */
-            _paq.push(['trackPageView']);
-            _paq.push(['enableLinkTracking']);
-            (function() {{
-                var u="https://matomo.cetools.org/";
-                _paq.push(['setTrackerUrl', u+'matomo.php']);
-                _paq.push(['setSiteId', '9']);
-                var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
-                g.async=true; g.src=u+'matomo.js'; s.parentNode.insertBefore(g,s);
-            }})();
-        </script>
-        <noscript><p><img referrerpolicy="no-referrer-when-downgrade" src="https://matomo.cetools.org/matomo.php?idsite=9&amp;rec=1" style="border:0;" alt="" /></p></noscript>
-        <!-- End Matomo Code -->
     </head>
     <body>
         <div id="map"></div>
@@ -1003,6 +991,115 @@ def render_sensor_map(loc_df, key_suffix=""):
     # Render in Streamlit using the HTML component
     st.components.v1.html(leaflet_html, height=500)
 
+# --- IN-MEMORY VISITOR COUNTER & ALL-PAGES MATOMO ANALYTICS ---
+@st.cache_resource
+def _get_visitor_store():
+    return {
+        "lock": threading.Lock(),
+        "active_sessions": {},
+        "daily_views": {},
+        "counted_sessions": set(),
+    }
+
+
+def _get_current_session_id() -> str:
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        ctx = get_script_run_ctx()
+        if ctx and getattr(ctx, "session_id", None):
+            return str(ctx.session_id)
+    except Exception:
+        pass
+    if "_visitor_id" not in st.session_state:
+        st.session_state["_visitor_id"] = str(uuid.uuid4())
+    return st.session_state["_visitor_id"]
+
+
+def _get_active_ws_session_count():
+    try:
+        from streamlit.runtime import Runtime
+        if Runtime.exists():
+            return len(Runtime.instance()._session_mgr.list_active_sessions())
+    except Exception:
+        return None
+    return None
+
+
+def record_and_get_visitor_stats():
+    """Updates process-wide in-memory session presence and daily view counts (UTC)."""
+    store = _get_visitor_store()
+    sid = _get_current_session_id()
+    now = time.time()
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    with store["lock"]:
+        store["active_sessions"][sid] = now
+        cutoff = now - 300  # 5-minute active fallback window
+        stale = [k for k, ts in store["active_sessions"].items() if ts < cutoff]
+        for k in stale:
+            del store["active_sessions"][k]
+
+        visit_key = (today, sid)
+        if visit_key not in store["counted_sessions"]:
+            store["counted_sessions"].add(visit_key)
+            store["daily_views"][today] = store["daily_views"].get(today, 0) + 1
+            # Prune previous days from counted_sessions and keep last 30 days of daily totals
+            store["counted_sessions"] = {k for k in store["counted_sessions"] if k[0] == today}
+            if len(store["daily_views"]) > 30:
+                for old_day in sorted(store["daily_views"].keys())[:-30]:
+                    del store["daily_views"][old_day]
+
+        fallback_live = len(store["active_sessions"])
+        views_today = store["daily_views"].get(today, 1)
+
+    ws_live = _get_active_ws_session_count()
+    live_now = max(ws_live, 1) if ws_live is not None else max(fallback_live, 1)
+    return live_now, views_today
+
+
+def track_matomo_page(page_name: str):
+    """Fires a Matomo page view once per tab switch across all pages (Site ID 9)."""
+    if st.session_state.get("_matomo_last_page") == page_name:
+        return
+    st.session_state["_matomo_last_page"] = page_name
+    slug = re.sub(r"[^a-z0-9]+", "-", page_name.lower()).strip("-") or "home"
+    title_js = json.dumps(f"Yeo Acoupi - {page_name}")
+    url_js = json.dumps(f"https://yeo.cetools.org/{slug}")
+    matomo_html = f"""
+    <script>
+        var _paq = window._paq = window._paq || [];
+        _paq.push(['setDocumentTitle', {title_js}]);
+        _paq.push(['setCustomUrl', {url_js}]);
+        _paq.push(['trackPageView']);
+        _paq.push(['enableLinkTracking']);
+        (function() {{
+            var u="https://matomo.cetools.org/";
+            _paq.push(['setTrackerUrl', u+'matomo.php']);
+            _paq.push(['setSiteId', '9']);
+            var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
+            g.async=true; g.src=u+'matomo.js'; s.parentNode.insertBefore(g,s);
+        }})();
+    </script>
+    """
+    st.components.v1.html(matomo_html, height=0)
+
+
+def render_footer():
+    live_now, views_today = record_and_get_visitor_stats()
+    viewer_word = "viewer" if live_now == 1 else "viewers"
+    view_word = "view" if views_today == 1 else "views"
+    st.divider()
+    st.caption(
+        "Page developed by UCL in collaboration with Yeo Valley.  \n"
+        "Any errors or issues with this page please contact Duncan Wilson (d.j.wilson@ucl.ac.uk)  \n"
+        f"Currently viewing: **{live_now}** {viewer_word} · Today: **{views_today}** {view_word}"
+    )
+
+
+# Track visitor presence + Matomo across all pages
+record_and_get_visitor_stats()
+track_matomo_page(page)
+
 raw_df = pd.DataFrame()
 if page not in ["Info + Map", "Recording Explorer", "Data Explorer"]:
     raw_df = fetch_detection_data(selected_time_val)
@@ -1010,6 +1107,7 @@ if page not in ["Info + Map", "Recording Explorer", "Data Explorer"]:
 # --- ROUTE PAGE CONTENT ---
 if page == "Recording Explorer":
     render_recording_explorer(deployments)
+    render_footer()
     st.stop()
 
 if page == "Data Explorer":
@@ -1022,6 +1120,7 @@ if page == "Data Explorer":
         resolve_species=resolve_species,
         natural_sort_key=natural_sort_key,
     )
+    render_footer()
     st.stop()
 
 # --- HEADER TITLE ---
@@ -1117,8 +1216,7 @@ if page == "Info + Map":
                     else:
                         st.markdown(f"**Habitat:** {habitat}  \n*(Awaiting InfluxDB deployment metadata)*")
 
-    st.divider()
-    st.caption("Page developed by UCL in collaboration with Yeo Valley.  \nAny errors or issues with this page please contact Duncan Wilson (d.j.wilson@ucl.ac.uk)")
+    render_footer()
     st.stop()
 
 else:
@@ -1758,5 +1856,4 @@ with tab_species_ref:
         height=350
     )
 
-st.divider()
-st.caption("Page developed by UCL in collaboration with Yeo Valley.  \nAny errors or issues with this page please contact Duncan Wilson (d.j.wilson@ucl.ac.uk)")
+render_footer()
