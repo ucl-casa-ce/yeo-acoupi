@@ -1,4 +1,4 @@
-# 🌿 Yeo Valley Bioacoustic Data Visualisation (`yeo-acoupi`)
+# Yeo Valley Bioacoustic Data Visualisation (`yeo-acoupi`)
 
 **An interactive bioacoustic monitoring, telemetry, and audio/spectrogram visualisation platform developed by the Connected Environments Lab at UCL CASA in collaboration with UCL CBER and Yeo Valley.**
 

@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -175,6 +177,67 @@ def get_secret(key):
     if key in os.environ:
         return os.environ[key]
     raise KeyError(f"Could not find secret '{key}' in Streamlit secrets or environment variables.")
+
+
+def get_optional_secret(key):
+    """Retrieve an optional configuration secret, returning None if unset."""
+    try:
+        val = get_secret(key)
+        return str(val) if val is not None else None
+    except Exception:
+        return None
+
+
+# Salted PBKDF2-HMAC-SHA256 fallback hash (overridden if APP_PASSWORD is set in env/secrets)
+_DEFAULT_AUTH_SALT = "f138b14b5ac297a835b868b941ae29f5"
+_DEFAULT_AUTH_HASH = "eec83939db6125404a0743aa9699ccbcdbe9f954fea0b0fda89485e28e07b246"
+
+
+def _verify_app_password(entered: str) -> bool:
+    """Verifies the entered password against APP_PASSWORD secret/env or salted PBKDF2 hash."""
+    if not entered:
+        return False
+    configured = get_optional_secret("APP_PASSWORD")
+    if configured:
+        return hmac.compare_digest(entered, configured)
+    derived = hashlib.pbkdf2_hmac(
+        "sha256",
+        entered.encode("utf-8"),
+        bytes.fromhex(_DEFAULT_AUTH_SALT),
+        600_000,
+    ).hex()
+    return hmac.compare_digest(derived, _DEFAULT_AUTH_HASH)
+
+
+def require_authentication():
+    """Blocks access to the dashboard until the user enters the access password."""
+    if st.session_state.get("authenticated", False):
+        return
+
+    # Hide empty sidebar while unauthenticated
+    st.markdown(
+        "<style>[data-testid='stSidebar'], [data-testid='collapsedControl'] { display: none; }</style>",
+        unsafe_allow_html=True,
+    )
+    st.markdown("<div style='height: 8vh;'></div>", unsafe_allow_html=True)
+    _, col_center, _ = st.columns([1, 1.3, 1])
+    with col_center:
+        with st.container(border=True):
+            st.markdown("### Yeo Valley Bioacoustic Monitoring")
+            st.caption("Please enter the access password to view the dashboard.")
+            with st.form("login_form", clear_on_submit=False):
+                entered_pw = st.text_input("Password", type="password", placeholder="Enter password")
+                submitted = st.form_submit_button("Sign in", type="primary", use_container_width=True)
+            if submitted:
+                if _verify_app_password(entered_pw):
+                    st.session_state["authenticated"] = True
+                    st.rerun()
+                else:
+                    st.error("Incorrect password. Please try again.")
+    st.stop()
+
+
+require_authentication()
 
 try:
     URL = get_secret("INFLUX_URL")
@@ -1085,6 +1148,11 @@ def track_matomo_page(page_name: str):
 
 
 def render_footer():
+    st.sidebar.divider()
+    if st.sidebar.button("Log out", use_container_width=True, key="sidebar_logout_btn"):
+        st.session_state["authenticated"] = False
+        st.rerun()
+
     live_now, views_today = record_and_get_visitor_stats()
     viewer_word = "viewer" if live_now == 1 else "viewers"
     view_word = "view" if views_today == 1 else "views"
