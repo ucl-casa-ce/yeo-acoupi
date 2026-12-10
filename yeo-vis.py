@@ -1129,11 +1129,11 @@ st.title("Yeo Valley Bioacoustic Monitoring")
 if page == "Info + Map":
     st.markdown("### About the Project")
     st.markdown("""
-    This project monitors bioacoustic activity across the Yeo Valley estate. Smart bioacoustic monitoring nodes (**Acoupi Uno Q**) capture ambient recordings in the field, process them using BirdNET models, and stream detection metadata and system telemetry in real-time over Wi-Fi, LoraWAN and Cellular networks to a central InfluxDB database.
+    This project monitors bioacoustic activity across the Yeo Valley estate using a network of **15 deployed solar-powered monitoring nodes** (**Acoupi Uno Q**) spanning **5 habitat zones** (*Dairy pasture*, *Permanent pasture*, *Wood pasture*, *Ancient woodland*, and *Arable* — 3 sites per habitat). Each node captures ambient acoustic and ultrasonic recordings in the field, runs edge inference using **BirdNET** (birds) and **BatDetect2** (bats), and streams detection metadata and system telemetry in real-time over Wi-Fi, LoRaWAN, and Cellular networks to a central InfluxDB database, with audio recordings archived to S3 storage.
 
     The monitoring nodes are classified into two groups:
-    * **Deployed Devices**: Officially deployed nodes actively recording biodiversity across specific sectors.
-    * **Test / Setup Devices**: Protoype or temporary nodes undergoing testing, calibration, or setup before field installation.
+    * **Deployed Devices**: The 15 officially deployed estate nodes actively recording biodiversity across the 5 habitat zones.
+    * **Test / Setup Devices**: Prototype or temporary nodes undergoing testing, calibration, or setup before field installation.
     """)
 
     # Generate Map and List of Deployed Devices grouped by Habitat
